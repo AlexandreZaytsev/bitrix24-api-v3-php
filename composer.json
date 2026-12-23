@@ -1,6 +1,6 @@
 {
-    "name": "andrey-tech/bitrix24-api-php",
-    "description": "Обертка на PHP7+ для работы с API Битрикс24 с использованием механизма входящих вебхуков, троттлингом запросов и логированием в файл",
+    "name": "AlexandreZaytsev/bitrix24-api-v3-php",
+    "description": "fork of andrey-tech/bitrix24-api-php with REST API v3 support",
     "keywords": [ "bitrix", "bitrix24", "api", "api-wrapper", "throttling", "logging", "webhook" ],
     "homepage": "https://github.com/andrey-tech/bitrix24-api-php",
     "minimum-stability": "stable",
