@@ -190,6 +190,98 @@ class Bitrix24API
         return $this->lastResponse['result'];
     }
 
+        /**
+     * Строит URL для метода REST API v3
+     *
+     * @param  string $function Имя метода (функции) запроса
+     * @return string
+     * @throws Bitrix24APIException
+     */
+    public function buildV3Url(string $function): string
+    {
+        // webhookUrl вида https://www.example.com/rest/1/u7ngxagzrhpuj31a
+        // заменяем сегмент /rest/ на /rest/api/ только один раз
+        $v3Url = str_replace('/rest/', '/rest/api/', $this->webhookUrl);
+
+        if ($v3Url === $this->webhookUrl) {
+            throw new Bitrix24APIException(
+                "Не удалось построить URL для REST API v3: в webhookUrl нет сегмента '/rest/': {$this->webhookUrl}"
+            );
+        }
+
+        return $v3Url . '/' . $function . '.json';
+    }
+
+        /**
+     * Отправляет запрос в REST API v3
+     *
+     * Тело запроса — JSON (заголовок Content-Type: application/json
+     * переключает HTTP-клиент в режим json_encode).
+     *
+     * @param  string $function Имя метода (функции) запроса, без ".json"
+     * @param  array  $params   Параметры запроса (camelCase; UF_CRM_... не изменяются)
+     * @param  array  $headers  Дополнительные HTTP-заголовки (например, [ 'Idempotency-Key: <uuid>' ])
+     * @return array
+     * @throws Bitrix24APIException
+     */
+    public function requestV3(string $function, array $params = [], array $headers = []): array
+    {
+        $url = $this->buildV3Url($function . '.json');
+
+        // Логирование запроса
+        if (isset($this->logger)) {
+            $jsonParams = urldecode($this->toJSON($params, true));
+            $this->logger->save("ЗАПРОС(v3): {$function}" . PHP_EOL . $jsonParams, $this);
+        }
+
+        // POST запрос с JSON-телом (троттлинг 2 req/sec действует автоматически)
+        $this->lastResponse = $this->http->request(
+            $url,
+            'POST',
+            $params,
+            array_merge(
+                [ 'Connection: close', 'Content-Type: application/json' ],
+                $headers
+            )
+        );
+
+        // Логирование ответа
+        if (isset($this->logger)) {
+            $jsonResponse = $this->toJSON($this->lastResponse, true);
+            $this->logger->save("ОТВЕТ(v3): {$function}" . PHP_EOL . $jsonResponse, $this);
+        }
+
+        // Проверка кода состояния HTTP
+        if (! $this->http->isSuccess()) {
+            $httpCode = $this->http->getHTTPCode();
+            $jsonParams = $this->toJSON($params);
+            $jsonResponse = $this->toJSON($this->lastResponse);
+            throw new Bitrix24APIException(
+                "Ошибка: HTTP код {$httpCode} при запросе(v3) '{$function}' ({$jsonParams}): {$jsonResponse}"
+            );
+        }
+
+        // Проверка ошибок в ответе v3: { "error": { "code": ..., "message": ... } }
+        $error = $this->lastResponse['error'] ?? null;
+        if (! empty($error)) {
+            if (is_array($error)) {
+                $code = $error['code'] ?? $error['error_code'] ?? '';
+                $message = $error['message'] ?? $error['error_description'] ?? '';
+            } else {
+                $code = (string) $error;
+                $message = $this->lastResponse['error_description'] ?? '';
+            }
+
+            $jsonParams = $this->toJSON($params);
+            throw new Bitrix24APIException(
+                "Ошибка при запросе(v3) '{$function}' ({$jsonParams}): [{$code}] {$message}"
+            );
+        }
+
+        return $this->lastResponse['result'] ?? [];
+    }
+
+
     /**
      * Возвращает список всех сущностей
      *
