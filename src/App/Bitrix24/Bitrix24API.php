@@ -226,7 +226,8 @@ class Bitrix24API
      */
     public function requestV3(string $function, array $params = [], array $headers = []): array
     {
-        $url = $this->buildV3Url($function . '.json');
+//        $url = $this->buildV3Url($function . '.json');
+        $url = $this->buildV3Url($function);
 
         // Логирование запроса
         if (isset($this->logger)) {
