@@ -190,10 +190,10 @@ class Bitrix24API
         return $this->lastResponse['result'];
     }
 
-        /**
+         /**
      * Строит URL для метода REST API v3
      *
-     * @param  string $function Имя метода (функции) запроса
+     * @param  string $function Имя метода (функции) запроса, без ".json"
      * @return string
      * @throws Bitrix24APIException
      */
@@ -209,8 +209,10 @@ class Bitrix24API
             );
         }
 
-        return $v3Url . '/' . $function . '.json';
+        // В REST 3.0 суффикс .json не используется: /rest/api/{user}/{code}/{method}
+        return $v3Url . '/' . $function;
     }
+
 
         /**
      * Отправляет запрос в REST API v3
@@ -241,9 +243,10 @@ class Bitrix24API
             'POST',
             $params,
             array_merge(
-                [ 'Connection: close', 'Content-Type: application/json' ],
+                [ 'Connection: close', 'Content-Type: application/json', 'Accept: application/json' ],
                 $headers
             )
+            
         );
 
         // Логирование ответа
