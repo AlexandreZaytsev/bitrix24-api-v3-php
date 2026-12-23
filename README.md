@@ -14,6 +14,19 @@
 
 Разработчики на JavaScript могут воспользоваться классом-оберткой [andrey-tech/bx24-wrapper-js](https://github.com/andrey-tech/bx24-wrapper-js).
 
+# Bitrix24 API PHP Wrapper (REST API v3 fork)
+
+> **Форк** библиотеки [andrey-tech/bitrix24-api-php](https://github.com/andrey-tech/bitrix24-api-php)
+> с поддержкой [REST API Битрикс24 v3](https://apidocs.bitrix24.ru/).
+> Апстрим не развивается с августа 2024 года, все дальнейшие правки ведутся здесь.
+
+**Статус:** миграция на REST v3 в процессе. Старая версия API (`/rest/`) работает полностью и не изменена — весь код ниже актуален и для неё.
+
+- Ветка `master` — исходный код апстрима, без правок.
+- Ветка `v3` — разработка: новый транспорт `/rest/api/`, методы REST 3.0 рядом со старыми.
+
+Неймспейсы `App\Bitrix24\` **не изменены**: код, использующий старые методы обёртки, продолжает работать без правок. Новые v3-методы добавляются в те же классы с суффиксом `V3` (`requestV3()`, `getDealV3()` и т. д.).
+
 # Содержание
 
 <!-- MarkdownTOC levels="1,2,3,4,5,6" autoanchor="true" autolink="true" -->
@@ -58,22 +71,51 @@
 - класс [`DebugLogger`](https://github.com/andrey-tech/debug-logger-php) >= 2.0 - логгер, сохраняющий отладочную информацию в файл вместе с данными об объеме используемой оперативной памяти и прошедшем времени;
 - произвольный автозагрузчик классов, реализующий стандарт [PSR-4](https://www.php-fig.org/psr/psr-4/), необходимый в том случае, если не используется Composer.
 
+## Поддержка REST API v3
+
+REST API v3 (`/rest/api/{userId}/{webhook}/{method}`) отличается от классической версии:
+
+- тело запроса — только JSON;
+- имена полей в camelCase (`title`, `assignedById`; UF-поля `UF_CRM_...` не меняются);
+- `select` обязателен: без него `get`/`list` возвращают только `id`;
+- единый формат ответа: `result` всегда объект/массив, ошибки — объект `error` с полем `code`.
+
+Работа обеих версий: классический `/rest/` и v3 `/rest/api/` используются параллельно,
+перевод методов на v3 выполняется по одному, без изменения старого кода.
+
+### Новые методы класса `Bitrix24API`
+
+- `buildV3Url(string $method) :string` — строит URL для v3 (`/rest/api/...` вместо `/rest/...`).
+- `requestV3(string $method, array $params = []) :array` — отправляет запрос в REST v3, возвращает `$response['result']`. При ошибке выбрасывает `Bitrix24APIException` с кодом из `$response['error']['code']`.
+
+### Миграция вызовов
+
+| Классический метод | REST v3 | Статус |
+|---|---|---|
+| `crm.deal.get` | `crm.deal.get` | совпадает имя, другие поля и ответ |
+| `crm.deal.fields` | `crm.deal.field.list` | переименован |
+| `crm.deal.userfield.*` | `crm.deal.field.custom.*` | переименован |
+| ... | ... | заполняется по мере миграции |
+
+Актуальный перечень v3-методов смотрится на портале через `rest.documentation.openapi`.
 
 <a id="%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BA%D0%B0"></a>
 ## Установка
 
-Установка через composer:
-```
-$ composer require andrey-tech/bitrix24-api-php:"^1.6"
-```
+Пакет не публикуется на Packagist, установка через репозиторий VCS.
 
-или добавить
+В `composer.json` проекта добавить:
 
-```
-"andrey-tech/bitrix24-api-php": "^1.6"
-```
-
-в секцию require файла composer.json.
+```json
+"repositories": [
+    {
+        "type": "vcs",
+        "url": "https://github.com/AlexandreZaytsev/bitrix24-api-v3-php"
+    }
+],
+"require": {
+    "AlexandreZaytsev/bitrix24-api-v3-php": "dev-v3"
+}
 
 <a id="%D0%9A%D0%BB%D0%B0%D1%81%D1%81-bitrix24api"></a>
 ## Класс `Bitrix24API`
