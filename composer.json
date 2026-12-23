@@ -1,17 +1,25 @@
 {
     "name": "AlexandreZaytsev/bitrix24-api-v3-php",
-    "description": "fork of andrey-tech/bitrix24-api-php with REST API v3 support",
-    "keywords": [ "bitrix", "bitrix24", "api", "api-wrapper", "throttling", "logging", "webhook" ],
-    "homepage": "https://github.com/andrey-tech/bitrix24-api-php",
+    "description": "fork of andrey-tech/bitrix24-api-php with REST API v3 support (namespaces App\\Bitrix24\\ kept unchanged)",
+    "keywords": [ "bitrix", "bitrix24", "api", "api-wrapper", "rest-api", "rest-v3", "throttling", "logging", "webhook" ],
+    "homepage": "https://github.com/AlexandreZaytsev/bitrix24-api-v3-php",
     "minimum-stability": "stable",
     "license": "MIT",
     "authors": [
         {
             "name": "andrey-tech",
             "homepage": "https://github.com/andrey-tech/",
-            "role": "Developer"
+            "role": "Original author"
+        },
+        {
+            "name": "AlexandreZaytsev",
+            "homepage": "https://github.com/AlexandreZaytsev/",
+            "role": "Developer, REST v3 support"
         }
     ],
+    "support": {
+        "issues": "https://github.com/AlexandreZaytsev/bitrix24-api-v3-php/issues"
+    },
     "require": {
         "php": ">=7.0",
         "ext-json": "*",
