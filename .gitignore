@@ -1,4 +1,6 @@
 .idea/
 examples/
 logs/
+/vendor/
+composer.lock
 
