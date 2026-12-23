@@ -1,5 +1,5 @@
 {
-    "name": "AlexandreZaytsev/bitrix24-api-v3-php",
+    "name": "alexandrezaytsev/bitrix24-api-v3-php",
     "description": "fork of andrey-tech/bitrix24-api-php with REST API v3 support (namespaces App\\Bitrix24\\ kept unchanged)",
     "keywords": [ "bitrix", "bitrix24", "api", "api-wrapper", "rest-api", "rest-v3", "throttling", "logging", "webhook" ],
     "homepage": "https://github.com/AlexandreZaytsev/bitrix24-api-v3-php",
