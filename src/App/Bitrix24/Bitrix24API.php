@@ -426,7 +426,7 @@ class Bitrix24API
     private function convertFieldsV3(array $fields): array
     {
         // Стандартные поля, которые v3 принимает только числом
-        const-like: см. $v3NumericWriteFields
+
 
         $out = [];
         foreach ($fields as $key => $value) {
