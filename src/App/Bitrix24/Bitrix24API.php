@@ -414,15 +414,20 @@ class Bitrix24API
         return $value;
     }
 
-    /**
+        /**
      * Конвертация полей записи (fields) для v3:
      *  - ключи через toV3Key() (TITLE -> title, COMPANY_ID -> companyId, UF_* не трогаются);
-     *  - строка денег легаси "сумма|валюта" -> структура v3 {"sum": N, "currencyId": "..."}.
+     *  - строка денег легаси "сумма|валюта" -> структура v3 {"sum": N, "currencyId": "..."};
+     *  - числовые поля конвертируются из строки в float (v3-валидатор строг:
+     *    "В поле `opportunity` требуется тип данных `float`").
      * Даты не трогаются — формы подтверждены идентичными (факт 7).
      * Прочие значения идут как есть.
      */
     private function convertFieldsV3(array $fields): array
     {
+        // Стандартные поля, которые v3 принимает только числом
+        const-like: см. $v3NumericWriteFields
+
         $out = [];
         foreach ($fields as $key => $value) {
             $key = $this->toV3Key((string) $key);
@@ -432,11 +437,24 @@ class Bitrix24API
                 continue;
             }
 
+            if (is_string($value) && $value !== '' && in_array($key, $this->v3NumericWriteFields(), true)) {
+                $out[$key] = (float) $value;
+                continue;
+            }
+
             $out[$key] = $value;
         }
         return $out;
     }
 
+    /**
+     * Список стандартных полей, требующих числового типа при записи.
+     * Пополняется по мере подтверждения живыми прогонами.
+     */
+    private function v3NumericWriteFields(): array
+    {
+        return ['opportunity', 'probability', 'taxValue'];
+    }
 
     /**
      * Строит URL для метода REST API v3
