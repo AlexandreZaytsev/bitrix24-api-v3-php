@@ -569,6 +569,15 @@ class Bitrix24API
         $out = [];
 
         foreach ($record as $key => $value) {
+
+            // money: v3 отдаёт структуру {sum, currencyId}, легаси — строку "sum|currencyId".
+            // Подтверждено живым прогоном: UF_CRM_1669274926 v3 -> {sum:25075, currencyId:RUB},
+            // легаси -> "25075|RUB" (без десятичных нулей — в форме UF их и не было).
+            if (is_array($value) && array_key_exists('sum', $value) && array_key_exists('currencyId', $value)) {
+                $out[$this->toLegacyKey($key)] = $value['sum'] . '|' . $value['currencyId'];
+                continue;
+            }
+
             $legacyKey = $this->toLegacyKey($key);
 
             if (is_array($value)) {
