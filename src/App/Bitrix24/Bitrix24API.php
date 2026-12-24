@@ -103,6 +103,34 @@ class Bitrix24API
      */
     protected $lastResponse;
 
+/**
+     * Общий переключатель режима REST 3.0: true — подтверждённые методы
+     * идут через requestV3(), остальные — через легаси request()
+     *
+     * @var bool
+     */
+    public static $useV3 = false;
+
+    /**
+     * Методы, подтверждённые в REST 3.0 живым тестом (см. V3-MIGRATION.md)
+     *
+     * @var array
+     */
+    protected static $v3Methods = [
+        'crm.deal.get',
+    ];
+
+    /**
+     * Проверяет, подтверждён ли метод в REST 3.0
+     *
+     * @param  string $function Имя метода
+     * @return bool
+     */
+    protected function hasV3(string $function): bool
+    {
+        return in_array($function, self::$v3Methods, true);
+    }
+
     /**
      * Конструктор
      *
@@ -152,6 +180,11 @@ class Bitrix24API
      */
     public function request(string $function, array $params = [])
     {
+        // Шлюз REST 3.0: подтверждённые методы уводим в requestV3()
+        if (self::$useV3 && $this->hasV3($function)) {
+            return $this->requestV3($function, $params);
+        }
+
         $function .= '.json';
         $url = $this->webhookUrl . '/' . $function;
 
