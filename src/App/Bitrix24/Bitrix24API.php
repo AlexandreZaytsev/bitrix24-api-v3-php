@@ -274,13 +274,27 @@ class Bitrix24API
 
     /**
      * Легаси-пакет (cmd со строками) через v3-batch.
+     *
      * Контракт v3 подтверждён живыми прогонами (см. V3-MIGRATION.md):
      *  - тело: JSON-массив {"method","query"} в корне;
      *  - результат: массив в порядке подзапросов;
      *  - пакет атомарен: падение одного подзапроса = HTTP 400 на весь пакет.
+     *
+     * Подстановка результатов: легаси-маркеры "$result[алиас][ПОЛЕ]"
+     * конвертируются в v3-ссылки {"$ref": "алиас.поле"} (метод
+     * convertRefsV3() ПОСЛЕ toLegacyParams(); ключи уже в v3-виде).
+     * Алиасы cmd передаются подзапросам в "as", поэтому имена в путях
+     * $ref совпадают с легаси-алиасами один в один. Списочные подстановки
+     * ($result[алиас][N][ПОЛЕ]) и маркеры без поля вызывают ЯВНОЕ
+     * исключение, а не уходят литералами.
+     *
      * Семантика легаси (halt=0, частичный успех) воспроизводится фолбэком:
      * упавший пакет добирается поштучно, ошибки собираются в result_error.
-     * Ограничение первой итерации: вложенный batch (cmd внутри cmd) не поддержан.
+     *
+     * Ограничения первой итерации:
+     *  - вложенный batch (cmd внутри cmd) не поддержан;
+     *  - as не влияет на нумерацию результата (сопоставление по индексам);
+     *  - фолбэк медленный: поштучный добор вместо одного запроса.
      */
     private function requestBatchViaV3(array $params): array
     {
@@ -290,7 +304,7 @@ class Bitrix24API
         }
 
         // 1. Парсинг строк cmd: "crm.deal.get?ID=13568&select[]=TITLE"
-        $subqueries = [];   // исходные легаси-параметры (для фолбэка)
+        $subqueries = [];
         foreach ($cmd as $alias => $url) {
             $method = (string) $url;
             $query  = [];
@@ -299,24 +313,27 @@ class Bitrix24API
                 parse_str(substr($method, $pos + 1), $query);
                 $method = substr($method, 0, $pos);
             }
-            $subqueries[] = [ 'alias' => $alias, 'method' => $method, 'query' => $query ];
+            $subqueries[] = [ 'alias' => (string) $alias, 'method' => $method, 'query' => $query ];
         }
 
         $results = [];
         $errors  = [];
 
-        // 2. Отправка пакетами до 50 (лимит v3)
+        // 2. Отправка пакетами до batchSize
         foreach (array_chunk($subqueries, (int) $this->batchSize, true) as $chunk) {
             $items = [];
             foreach ($chunk as $sq) {
                 $items[] = [
+                    // Маркеры $result[...] конвертируются ПОСЛЕ toLegacyParams():
+                    // ключи уже в v3-виде, маркеры — значения и не тронуты конвертером ключей
                     'method' => $sq['method'],
-                    'query'  => $this->toLegacyParams($sq['method'], $sq['query']),
+                    'query'  => $this->convertRefsV3($this->toLegacyParams($sq['method'], $sq['query'])),
+                    'as'     => $sq['alias'],
                 ];
             }
 
             try {
-                $raw = $this->requestV3('batch', $items); // массив результатов по индексам
+                $raw = $this->requestV3('batch', $items);
                 foreach ($chunk as $i => $sq) {
                     $results[$sq['alias']] = $this->toLegacy($sq['method'], $raw[$i] ?? []);
                 }
@@ -343,6 +360,57 @@ class Bitrix24API
         ];
 
         return $legacyResult;
+    }
+
+    /**
+     * Рекурсивно конвертирует легаси-маркеры подстановки в v3-ссылки.
+     *
+     * Поддержано: строка целиком вида "$result[алиас][ПОЛЕ]" ->
+     * {"$ref": "алиас.поле"} (ПОЛЕ конвертируется через toV3Key(),
+     * UF_* не трогаются). Алиас берётся как есть — он совпадает
+     * с ключом cmd и передаётся подзапросу в "as".
+     *
+     * НЕ поддержано (явное исключение, не молча):
+     *  - "$result[алиас][0][ПОЛЕ]" — подстановка из списочного результата
+     *    (в v3 это $refArray, семантика отличается — см. V3-MIGRATION.md);
+     *  - "$result[алиас]" без поля;
+     *  - маркер внутри более длинной строки ("prefix$result[...]".
+     *    и т. п.) — останется литералом.
+     */
+    private function convertRefsV3(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            $out = [];
+            foreach ($value as $k => $v) {
+                $out[$k] = $this->convertRefsV3($v);
+            }
+            return $out;
+        }
+
+        if (!is_string($value)) {
+            return $value;
+        }
+
+        // Полная форма маркера: $result[алиас][ПОЛЕ]
+        if (preg_match('/^\$result\[([^\]]+)\]\[([^\]]+)\]$/', $value, $m)) {
+            return ['$ref' => $m[1] . '.' . $this->toV3Key($m[2])];
+        }
+
+        // Списочная форма: $result[алиас][индекс][ПОЛЕ] — не поддержана
+        if (preg_match('/^\$result\[[^\]]+\]\[\d+\]/', $value)) {
+            throw new Bitrix24APIException(
+                "batch: подстановка из списочного результата '{$value}' не поддержана (v3: \$refArray)"
+            );
+        }
+
+        // Маркер без поля — не поддержан
+        if (preg_match('/^\$result\[[^\]]+\]$/', $value)) {
+            throw new Bitrix24APIException(
+                "batch: маркер подстановки без поля '{$value}' не поддержан"
+            );
+        }
+
+        return $value;
     }
 
     /**
