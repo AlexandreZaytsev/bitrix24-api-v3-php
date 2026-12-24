@@ -402,6 +402,91 @@ class Bitrix24API
     }
 
     /**
+     * Возвращает список всех сущностей через REST 3.0 (постранично)
+     *
+     * Пагинация: pagination {limit, page}, стоп — когда порция короче лимита.
+     * Ответ: массив элементов внутри result.items.
+     *
+     * @param  string $function Имя метода v3 (без ".json"), например crm.deal.list
+     * @param  array  $params   Параметры запроса v3 (select, filter в формате v3)
+     * @param  int    $limit    Размер страницы
+     * @return Generator
+     */
+    public function getListV3(string $function, array $params = [], int $limit = 50): Generator
+    {
+        $page = 1;
+
+        do {
+            $params['pagination'] = [ 'limit' => $limit, 'page' => $page ];
+
+            $result = $this->requestV3($function, $params);
+            $items  = $result['items'] ?? [];
+
+            if ($this->logger) {
+                $this->logger->save(
+                    "По запросу (getListV3) {$function} (page: {$page}) получено сущностей: " . count($items),
+                    $this
+                );
+            }
+
+            yield $items;
+
+            if (count($items) < $limit) {
+                break;
+            }
+
+            $page++;
+        } while (true);
+    }
+
+    /**
+     * Возвращает список всех сущностей через REST 3.0 (keyset-пагинация)
+     *
+     * Аналог fetchList(): фильтр ['id', '>', lastId] + маленькая страница.
+     * Устойчив к добавлению/удалению записей между запросами.
+     *
+     * @param  string $function Имя метода v3 (без ".json"), например crm.deal.list
+     * @param  array  $params   Параметры запроса v3 (select, filter в формате v3)
+     * @param  int    $limit    Размер порции
+     * @return Generator
+     */
+    public function fetchListV3(string $function, array $params = [], int $limit = 50): Generator
+    {
+        // Исходный фильтр сохраняем: каждый следующий запрос — исходный + порог по id
+        $baseFilter = $params['filter'] ?? [];
+        $lastId     = 0;
+
+        do {
+            $params['filter']     = array_merge($baseFilter, [ [ 'id', '>', $lastId ] ]);
+            $params['pagination'] = [ 'limit' => $limit, 'page' => 1 ];
+
+            $result = $this->requestV3($function, $params);
+            $items  = $result['items'] ?? [];
+            $count  = count($items);
+
+            if ($this->logger) {
+                $this->logger->save(
+                    "По запросу (fetchListV3) {$function} получено сущностей: {$count} (порог >{$lastId})",
+                    $this
+                );
+            }
+
+            yield $items;
+
+            if ($count < $limit) {
+                break;
+            }
+
+            $last = $items[ $count - 1 ]['id'] ?? null;
+            if ($last === null) {
+                break;
+            }
+
+            $lastId = (int) $last;
+        } while (true);
+    }
+
+    /**
      * Отправляет пакет запросов в API системы Битрикс24
      *
      * @param  array $commands Пакет
