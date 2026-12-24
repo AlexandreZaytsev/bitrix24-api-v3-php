@@ -148,6 +148,16 @@ class Bitrix24API
     ];
 
     /**
+     * Слот расширения дефолтного select: UF-поля конкретного портала.
+     * Заполняется в боевом проекте, например:
+     *   Bitrix24API::$v3SelectExtra['crm.deal.get'] = ['UF_CRM_1668666965'];
+     * Значения добавляются к $v3DefaultSelect в toLegacyParams().
+     *
+     * @var array
+     */
+    public static $v3SelectExtra = [];
+
+    /**
      * Проверяет, подтверждён ли метод в REST 3.0
      *
      * @param  string $function Имя метода
@@ -619,6 +629,9 @@ class Bitrix24API
             $out['select'] = array_map([ $this, 'toV3Key' ], $params['select']);
         } elseif (isset(self::$v3DefaultSelect[$function])) {
             $out['select'] = self::$v3DefaultSelect[$function];
+            if (isset(self::$v3SelectExtra[$function])) {
+                $out['select'] = array_merge($out['select'], self::$v3SelectExtra[$function]);
+            }
         }
 
         // filter: легаси-ассоциативный массив -> v3-список троек
