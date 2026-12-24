@@ -123,6 +123,7 @@ class Bitrix24API
      */
     protected static $v3Methods = [
         'crm.deal.get',
+        'crm.deal.update',
     ];
 
     /**
@@ -412,6 +413,30 @@ class Bitrix24API
 
         return $value;
     }
+
+    /**
+     * Конвертация полей записи (fields) для v3:
+     *  - ключи через toV3Key() (TITLE -> title, COMPANY_ID -> companyId, UF_* не трогаются);
+     *  - строка денег легаси "сумма|валюта" -> структура v3 {"sum": N, "currencyId": "..."}.
+     * Даты не трогаются — формы подтверждены идентичными (факт 7).
+     * Прочие значения идут как есть.
+     */
+    private function convertFieldsV3(array $fields): array
+    {
+        $out = [];
+        foreach ($fields as $key => $value) {
+            $key = $this->toV3Key((string) $key);
+
+            if (is_string($value) && preg_match('/^(\d+(?:\.\d+)?)\|([A-Z]{3})$/', $value, $m)) {
+                $out[$key] = ['sum' => (float) $m[1], 'currencyId' => $m[2]];
+                continue;
+            }
+
+            $out[$key] = $value;
+        }
+        return $out;
+    }
+
 
     /**
      * Строит URL для метода REST API v3
@@ -825,6 +850,10 @@ class Bitrix24API
             }
         }
 
+        if (isset($params['fields']) && is_array($params['fields'])) {
+            $params['fields'] = $this->convertFieldsV3($params['fields']);
+        }
+        
         return $out;
     }
 
