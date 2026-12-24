@@ -1,111 +1,92 @@
-# WORKFLOW: форк bitrix24-api-v3-php → боевой проект → FTP-сервер
+# WORKFLOW — регламент работы над форком bitrix24-api-v3-php
 
-> Обновлено 23.12.2026 после закрытия первой итерации v3 (локальный контур доказан:
-> test_v3_live.php — легаси OK, v3 OK, СОВПАДАЮТ). Особенности REST 3.0 — в файле
-> `V3-MIGRATION.md`, который лежит рядом с этим файлом.
+> **Форк публичный.** В файлах и истории коммитов не должно быть локальных
+> путей, имён хостов и секретов. Используем плейсхолдеры:
+> `<КЛОН ФОРКА>`, `<БОЕВОЙ ПРОЕКТ>/wrapperB24`, `<ПОРТАЛ>.bitrix24.ru`.
 
-## Четыре места, четыре роли
+## Контуры
 
-| Место | Путь / адрес | Роль |
+| Контур | Назначение | Как запускается тест |
 |---|---|---|
-| GitHub (форк) | github.com/AlexandreZaytsev/bitrix24-api-v3-php | Хранилище исходников библиотеки, ветка `v3` — разработка |
-| Клон форка | `D:\RicWork\Project Bitrix24\bitrix24-api-v3-php` | Редактирование библиотеки, коммиты, пуш |
-| Боевой проект (локальный) | `D:\RicWork\Project Bitrix24\b24-local` | Рабочая копия сайта: здесь идёт composer и правки кода |
-| Сервер (FTP) | `/b24/bitrix24/wrapperB24/` и выше | Прод. Только заливка проверенного |
+| Локальный | Разработка и отладка | `php -d display_errors=1 test_v3_live.php` |
+| Сервер | Подтверждение на проде | То же, по SSH |
 
-## Ключевые принципы
+## Первичная настройка — выполнено
 
-1. Сервер получает только проверенное локально. Никаких правок напрямую на FTP.
-2. Старые методы библиотеки (`request()`, трейты, getList, fetchList) не редактируются никогда. Новая функциональность только добавляется рядом (`buildV3Url()`, `requestV3()`).
-3. Перед каждой FTP-заливкой — свежая датированная копия `wrapperB24` на сервере (существующая привычка).
-4. Кэш `C:\Users\zaytsev\AppData\Local\Composer\files` больше не источник правды. Не копировать из него ничего: composer сам раскладывает пакеты в `vendor/` боевого проекта.
-5. Суффикс `.json` в REST 3.0 НЕ используется: метод в URL передаётся голым именем, суффикс строит только `buildV3Url()`. Подробнее — `V3-MIGRATION.md`.
+- [x] Пакет подключён через VCS-репозиторий форка, ветка `v3`.
+- [x] Легаси-пакет `andrey-tech/` удалён, `composer.lock` перегенерирован.
+- [x] `settings.php` загружает вебхук; добавлена константа `USE_API_V3`.
+- [x] Локальный тест `test_v3_live.php` (легаси vs v3) — СОВПАДАЮТ.
+- [x] Серверный тест — СОВПАДАЮТ.
 
-## Первичная настройка (однократно — ВЫПОЛНЕНО)
+## Цикл разработки (шпаргалка)
 
-1. Создать `D:\RicWork\Project Bitrix24\b24-local` — полной копией с FTP (структура: `/b24/bitrix24/wrapperB24/...`). ✅
-2. В `b24/bitrix24/wrapperB24/composer.json`: удалён `andrey-tech/bitrix24-api-php`, добавлен репозиторий форка и `alexandrezaytsev/bitrix24-api-v3-php: dev-v3`. ✅
-3. `composer update` в папке wrapperB24. ✅
-4. Проверено: `vendor/alexandrezaytsev/bitrix24-api-v3-php` появился, старый пакет исчез, неймспейс `App\Bitrix24\` один. ✅
-5. PHP 8.2 установлен локально; в тестах ошибки показывать флагами: `php -d display_errors=1 -d error_reporting=E_ALL` (display_errors в php.ini пока не включён). ✅
-
-## Цикл разработки (повторять на каждую итерацию)
-
-1. **Правка библиотеки** в клоне форка (VS Code, ветка `v3`).
-2. **Синтаксис**: `php -l src/App/Bitrix24/Bitrix24API.php` в корне клона.
-3. **Коммит и пуш**: `git add src/App/Bitrix24/Bitrix24API.php`, `git commit -m "..."`, `git push origin v3`. Контроль — новый хеш в выводе push.
-4. **Обновление пакета** в боевом проекте: `cd D:\RicWork\Project Bitrix24\b24-local\b24\bitrix24\wrapperB24`, затем `composer update alexandrezaytsev/bitrix24-api-v3-php`.
-   - Контроль: в блоке «Lock file operations» — свежий хеш коммита (история: `57c8ada` → `27e253e` → `e332307` → ...).
-   - Если «Nothing to modify in lock file», хотя push был: `composer clear-cache` и повторить update. Кеш VCS иногда держит старые ref'ы ветки.
-5. **Локальный тест (смоук)**: `php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php` из папки `wrapperB24`. Тест: легаси-запрос vs v3-запрос по одной сделке, таблица сравнения полей, итог «СОВПАДАЮТ» / «ЕСТЬ РАЗЛИЧИЯ».
-   - `settings.php` лежит в `b24/bitrix24/` (на уровень выше теста); в тесте — `require_once dirname(__DIR__, 1) . '/settings.php';`.
-   - ID сделки для теста — реальная существующая (сейчас 13568).
-6. **FTP-заливка минимальным набором** (см. ниже).
-7. **Проверка на сервере** штатными обработчиками + копией теста.
-
-## FTP-заливка (минимальный набор)
-
-Копировать по FTP из локального боевого проекта на сервер:
-
-- `composer.json`, `composer.lock`;
-- `vendor/composer/` — ОБЯЗАТЕЛЬНО (автозагрузчик, без него сервер даст class not found);
-- `vendor/alexandrezaytsev/` — папка пакета целиком;
-- правленные файлы самого проекта (обработчики, шаблоны и т. п.).
-
-Не копировать: `vendor` целиком, локальные логи, `test_v3_live.php`, `test_v3.php`.
-
-Проверка на сервере: копия `test_v3_live.php` кладётся рядом с боевыми обработчиками (settings.php — на уровень выше, как локально). Запуск по SSH:
-`php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php`.
-Если SSH нет — временный запуск через браузер, и сразу удалить тест с сервера (печатает дампы). В вебхуке из settings.php на сервере ничего не меняется — тот же код вебхука.
-
-## Откат (если что-то пошло не так)
-
-1. До заливки: переименовать на сервере `vendor/alexandrezaytsev/` в `alexandrezaytsev.bak` вместо удаления (старый `andrey-tech/` уже удалён после переключения).
-2. Откат = переименовать обратно + восстановить старый `composer.json`/`composer.lock` и `vendor/composer/` из датированной копии.
-3. После стабилизации `.bak`-папку удалить.
-
-## Теги форка (после стабилизации этапов)
-
-```powershell
-git tag v3.0.0-alpha.1
-git push origin v3.0.0-alpha.1
-```
-
-В composer.json боевого проекта тогда можно указать тег вместо ветки: `"alexandrezaytsev/bitrix24-api-v3-php": "v3.0.0-alpha.1"`.
-
-## Прочее
-
-- Composer устарел (предупреждение от packagist): после стабильной итерации выполнить `composer self-update` — обновит сам composer, не пакеты.
-- Список всех v3-методов портала: вызвать `rest.documentation.openapi` через `requestV3` — вернёт OpenAPI-документ. Пригодится при переносе обработчиков.
-
-## Шпаргалка итерации
+Правка выполняется в клоне форка, тестируется в боевом проекте.
 
 ```powershell
 # 1. Клон форка
-cd "D:\RicWork\Project Bitrix24\bitrix24-api-v3-php"
-git status                # убедиться: On branch v3
-# ... правки кода ...
-php -l src/App/Bitrix24/Bitrix24API.php
+cd "<КЛОН ФОРКА>"
+
+# 2. Синтаксис (путь с вложенностью src\App\Bitrix24\!)
+php -l src\App\Bitrix24\Bitrix24API.php
+
+# 3. Коммит и пуш
 git add src/App/Bitrix24/Bitrix24API.php
 git commit -m "..."
 git push origin v3
+git status
 
-# 2. Боевой проект
-cd "D:\RicWork\Project Bitrix24\b24-local\b24\bitrix24\wrapperB24"
+# 4. Обновление пакета в боевом проекте
+cd "<БОЕВОЙ ПРОЕКТ>\wrapperB24"
 composer update alexandrezaytsev/bitrix24-api-v3-php
-#   если "Nothing to modify": composer clear-cache, затем повторить update
 
-# 3. Локальный тест
+# 5. Локальный тест
 php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 
-# 4. FTP: composer.json, composer.lock, vendor/composer/, vendor/alexandrezaytsev/
-# 5. Проверка на сервере штатными обработчиками + копией теста
+# 6. FTP-заливка на сервер:
+#    composer.json и composer.lock
+#    vendor/composer/ целиком
+#    vendor/alexandrezaytsev/bitrix24-api-v3-php/ с заменой
 ```
 
-## История итераций v3
+## Правила и особенности
 
-| Дата | Хеш | Что сделано | Результат |
-|---|---|---|---|
-| 23.12 | `57c8ada` | Скелет `buildV3Url()` + `requestV3()`, троттлинг, парсинг ошибок v3 | Пайплайн собран |
-| 23.12 | `27e253e` | Убран двойной суффикс `.json` (вызов buildV3Url без суффикса) | URL собрался верно, 404 на `crm.deal.get.json` |
-| 23.12 | `e332307` | `buildV3Url`: суффикс `.json` не используется в REST 3.0 + Accept header | Локальный тест: СОВПАДАЮТ, 9 полей OK |
+- **REST 3.0**: суффикс `.json` в URL **не используется** —
+  `/rest/api/{user}/{code}/{method}` (принцип п. 5).
+- **`settings.php`** лежит в `b24/bitrix24/`, тест — на уровень ниже.
+- После `composer update` сверять хеш пакета в `composer.lock`
+  с последним коммитом форка.
+- Если `composer update` ничего не подхватил («Nothing to modify») —
+  `composer clear-cache` и повторить.
+- `display_errors` в php.ini не включён — флаги `-d display_errors=1`
+  в командах обязательны.
+- **Серверный тест**: копия `test_v3_live.php` + `settings.php` в ту же
+  структуру; запуск по SSH с теми же флагами. Если запускали через
+  браузер — сразу удалить с сервера.
+- `.gitignore`: `vendor/` и `composer.lock` не трекаем.
+- Предупреждение `LF will be replaced by CRLF` — норма для Windows,
+  на работу не влияет.
+
+## История итераций
+
+| Коммит | Суть | Результат |
+|---|---|---|
+| `57c8ada` | `requestV3()` + `buildV3Url()` | Локальный тест OK |
+| `27e253e` | Правки после таблицы сравнения | Локальный тест OK |
+| `e332307` | `test_v3_live.php` + сводка | Локально и сервер: СОВПАДАЮТ |
+| `d710928` | WORKFLOW.md, V3-MIGRATION.md | Документация в репозитории |
+| `e3ab794` | `.gitignore` | Рабочее дерево чистое |
+| `cc07eaa` | V3-PLAN.md | Тег отката `v3-core-start` |
+| `34ea3c7` | Шлюз `useV3` + `$v3Methods` | Прогон A/B подтверждён |
+
+## Откат
+
+- Код: `git reset --hard v3-core-start` (при необходимости с `--force` пуше).
+- Данные: `composer update` вернёт состояние по нужному коммиту.
+- Старый пакет `andrey-tech/` удалён — откат теперь касается только
+  `alexandrezaytsev/`.
+
+## Прочее
+
+- `composer self-update` — держать composer свежим.
+- Метод `rest.documentation.openapi` — справочник методов REST 3.0.
