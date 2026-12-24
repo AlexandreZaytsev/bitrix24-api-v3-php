@@ -27,6 +27,9 @@
  * v1.6.0 (20.02.2021) Добавлены трейты Lead, ProductRow
  * v1.6.1 (07.04.2024) Добавлен HTTP-заголовок "Connection: close"
  *
+ * v3.0.0 (24.12.2026) Поддержка REST 3.0: requestV3(), buildV3Url(), генераторы getListV3/fetchListV3,
+ *                     конвертер toLegacy, шлюз в request() по флагу self::$useV3
+ *
  */
 
 declare(strict_types=1);
@@ -103,7 +106,7 @@ class Bitrix24API
      */
     protected $lastResponse;
 
-/**
+    /**
      * Общий переключатель режима REST 3.0: true — подтверждённые методы
      * идут через requestV3(), остальные — через легаси request()
      *
@@ -112,7 +115,9 @@ class Bitrix24API
     public static $useV3 = false;
 
     /**
-     * Методы, подтверждённые в REST 3.0 живым тестом (см. V3-MIGRATION.md)
+     * Методы, подтверждённые в REST 3.0 живым тестом (см. V3-MIGRATION.md).
+     * ВНИМАНИЕ: метод добавляется сюда ТОЛЬКО после конвертера параметров,
+     * иначе шлюз отправит в v3 легаси-параметры, которые API не поймёт.
      *
      * @var array
      */
@@ -174,15 +179,20 @@ class Bitrix24API
     /**
      * Отправляет запрос в API системы Битрикс24
      *
+     * Шлюз REST 3.0: при self::$useV3 = true подтверждённые методы ($v3Methods)
+     * уходят в requestV3(), а ответ конвертируется к легаси-виду.
+     * Вызывающий код обработчиков при этом не меняется.
+     *
      * @param  string $function Имя метода (функции) запроса
-     * @param  array  $params   Параметры запроса
+     * @param  array  $params   Параметры запроса (легаси-формат: UPPER_SNAKE, start и т.д.)
      * @return array|null
      */
     public function request(string $function, array $params = [])
     {
         // Шлюз REST 3.0: подтверждённые методы уводим в requestV3()
+        // и конвертируем ответ к легаси-виду
         if (self::$useV3 && $this->hasV3($function)) {
-            return $this->requestV3($function, $params);
+            return $this->toLegacy($function, $this->requestV3($function, $params));
         }
 
         $function .= '.json';
@@ -223,7 +233,7 @@ class Bitrix24API
         return $this->lastResponse['result'];
     }
 
-         /**
+    /**
      * Строит URL для метода REST API v3
      *
      * @param  string $function Имя метода (функции) запроса, без ".json"
@@ -246,8 +256,7 @@ class Bitrix24API
         return $v3Url . '/' . $function;
     }
 
-
-        /**
+    /**
      * Отправляет запрос в REST API v3
      *
      * Тело запроса — JSON (заголовок Content-Type: application/json
@@ -261,7 +270,6 @@ class Bitrix24API
      */
     public function requestV3(string $function, array $params = [], array $headers = []): array
     {
-//        $url = $this->buildV3Url($function . '.json');
         $url = $this->buildV3Url($function);
 
         // Логирование запроса
@@ -279,7 +287,6 @@ class Bitrix24API
                 [ 'Connection: close', 'Content-Type: application/json', 'Accept: application/json' ],
                 $headers
             )
-            
         );
 
         // Логирование ответа
@@ -317,7 +324,6 @@ class Bitrix24API
 
         return $this->lastResponse['result'] ?? [];
     }
-
 
     /**
      * Возвращает список всех сущностей
@@ -484,6 +490,80 @@ class Bitrix24API
 
             $lastId = (int) $last;
         } while (true);
+    }
+
+    /**
+     * Преобразует ответ v3 к легаси-виду (конвертер для шлюза)
+     *
+     * Ключи: camelCase -> UPPER_SNAKE (currencyId -> CURRENCY_ID).
+     * Поля UF_* остаются без изменений.
+     * Числовые значения приводятся к строке — как отдаёт легаси.
+     *
+     * Форма ответа совпадает с легаси:
+     * - для *.list — плоский массив записей (легаси request('crm.deal.list') отдаёт список сделок);
+     * - для *.get  — одиночная запись.
+     *
+     * Известное ограничение: денежные поля легаси отдаёт строками вида "25075.00",
+     * конвертер даёт "25075" — тип и значение совместимы, но не побайтовый формат.
+     *
+     * @param  string $function Имя метода
+     * @param  array  $v3Data   Ответ v3 (сырой result)
+     * @return array Ответ в легаси-формате
+     */
+    public function toLegacy(string $function, array $v3Data): array
+    {
+        // .list: список записей -> плоский массив (как отдаёт легаси)
+        if (isset($v3Data['items']) && is_array($v3Data['items'])) {
+            $out = [];
+            foreach ($v3Data['items'] as $record) {
+                $out[] = $this->convertRecordV3ToLegacy($record);
+            }
+            return $out;
+        }
+
+        // .get: одиночная запись
+        if (isset($v3Data['item']) && is_array($v3Data['item'])) {
+            return $this->convertRecordV3ToLegacy($v3Data['item']);
+        }
+
+        return $v3Data;
+    }
+
+    /**
+     * Одна запись: camelCase -> UPPER_SNAKE, числа -> строки
+     */
+    private function convertRecordV3ToLegacy(array $record): array
+    {
+        $out = [];
+
+        foreach ($record as $key => $value) {
+            $legacyKey = $this->toLegacyKey($key);
+
+            if (is_array($value)) {
+                $out[$legacyKey] = $value; // вложенные структуры не трогаем
+            } elseif (is_int($value) || is_float($value)) {
+                $out[$legacyKey] = (string) $value;
+            } else {
+                $out[$legacyKey] = $value;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * camelCase -> UPPER_SNAKE; ключи UF_* не меняем
+     */
+    private function toLegacyKey(string $key): string
+    {
+        if (str_starts_with($key, 'UF_')) {
+            return $key;
+        }
+
+        // Вставляем подчёркивание перед каждой заглавной буквой и поднимаем регистр
+        $snake = preg_replace('/([a-z0-9])([A-Z])/', '$1_$2', $key);
+
+        return strtoupper($snake);
     }
 
     /**
