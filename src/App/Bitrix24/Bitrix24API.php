@@ -851,9 +851,9 @@ class Bitrix24API
         }
 
         if (isset($params['fields']) && is_array($params['fields'])) {
-            $params['fields'] = $this->convertFieldsV3($params['fields']);
+            $out['fields'] = $this->convertFieldsV3($params['fields']);
         }
-        
+
         return $out;
     }
 
