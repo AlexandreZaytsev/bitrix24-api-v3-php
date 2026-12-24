@@ -828,7 +828,7 @@ class Bitrix24API
         return $out;
     }
 
-        /**
+    /**
      * UPPER_SNAKE -> camelCase; ключи UF_* не меняем; уже-camelCase не трогаем
      */
     private function toV3Key(string $key): string
@@ -846,11 +846,12 @@ class Bitrix24API
             return $key;
         }
 
-        $camel = lcfirst(str_replace(' ', '', ucwords(strtolower($key), '_')));
+        // UPPER_SNAKE (STAGE_ID, COMPANY_ID) -> camelCase (stageId, companyId):
+        // каждое слово с заглавной, подчёркивания удаляются
+        $camel = lcfirst(str_replace('_', '', ucwords(strtolower($key), '_')));
 
         return $camel;
     }
-
 
     /**
      * Отправляет пакет запросов в API системы Битрикс24
