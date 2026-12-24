@@ -221,7 +221,14 @@ class Bitrix24API
      */
     public function request(string $function, array $params = [])
     {
-        // Шлюз REST 3.0: подтверждённые методы уводим в requestV3()
+        
+        // batch: легаси-пакет через v3 (спец-метод, не через $v3Methods)
+        if (self::$useV3 && $function === 'batch' && isset($params['cmd']) && is_array($params['cmd']) && $params['cmd'] !== []) {
+            return $this->requestBatchViaV3($params);
+        }
+    
+    
+    // Шлюз REST 3.0: подтверждённые методы уводим в requestV3()
         // с конвертацией параметров (легаси -> v3) и ответа (v3 -> легаси)
         if (self::$useV3 && $this->hasV3($function)) {
             return $this->toLegacy($function, $this->requestV3($function, $this->toLegacyParams($function, $params)));
@@ -263,6 +270,79 @@ class Bitrix24API
         }
 
         return $this->lastResponse['result'];
+    }
+
+    /**
+     * Легаси-пакет (cmd со строками) через v3-batch.
+     * Контракт v3 подтверждён живыми прогонами (см. V3-MIGRATION.md):
+     *  - тело: JSON-массив {"method","query"} в корне;
+     *  - результат: массив в порядке подзапросов;
+     *  - пакет атомарен: падение одного подзапроса = HTTP 400 на весь пакет.
+     * Семантика легаси (halt=0, частичный успех) воспроизводится фолбэком:
+     * упавший пакет добирается поштучно, ошибки собираются в result_error.
+     * Ограничение первой итерации: вложенный batch (cmd внутри cmd) не поддержан.
+     */
+    private function requestBatchViaV3(array $params): array
+    {
+        $cmd = $params['cmd'];
+        if (!is_array($cmd) || $cmd === []) {
+            throw new Bitrix24APIException('batch: ожидается непустой массив cmd');
+        }
+
+        // 1. Парсинг строк cmd: "crm.deal.get?ID=13568&select[]=TITLE"
+        $subqueries = [];   // исходные легаси-параметры (для фолбэка)
+        foreach ($cmd as $alias => $url) {
+            $method = (string) $url;
+            $query  = [];
+            $pos = strpos($method, '?');
+            if ($pos !== false) {
+                parse_str(substr($method, $pos + 1), $query);
+                $method = substr($method, 0, $pos);
+            }
+            $subqueries[] = [ 'alias' => $alias, 'method' => $method, 'query' => $query ];
+        }
+
+        $results = [];
+        $errors  = [];
+
+        // 2. Отправка пакетами до 50 (лимит v3)
+        foreach (array_chunk($subqueries, (int) $this->batchSize, true) as $chunk) {
+            $items = [];
+            foreach ($chunk as $sq) {
+                $items[] = [
+                    'method' => $sq['method'],
+                    'query'  => $this->toLegacyParams($sq['method'], $sq['query']),
+                ];
+            }
+
+            try {
+                $raw = $this->requestV3('batch', $items); // массив результатов по индексам
+                foreach ($chunk as $i => $sq) {
+                    $results[$sq['alias']] = $this->toLegacy($sq['method'], $raw[$i] ?? []);
+                }
+            } catch (\Throwable $e) {
+                // 3. Атомарность v3: пакет упал целиком — поштучный фолбэк (halt=0)
+                foreach ($chunk as $sq) {
+                    try {
+                        $results[$sq['alias']] = $this->request($sq['method'], $sq['query']);
+                    } catch (\Throwable $e2) {
+                        $errors[$sq['alias']] = $e2->getMessage();
+                    }
+                }
+            }
+        }
+
+        // 4. Легаси-форма ответа (один уровень result — как в легаси batch)
+        $legacyResult = [ 'result' => $results ];
+        if ($errors !== []) {
+            $legacyResult['result_error'] = $errors;
+        }
+        $this->lastResponse = [
+            'result' => $legacyResult,
+            'time'   => $this->getLastResponse()['time'] ?? [],
+        ];
+
+        return $legacyResult;
     }
 
     /**
