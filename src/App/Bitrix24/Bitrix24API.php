@@ -126,6 +126,28 @@ class Bitrix24API
     ];
 
     /**
+     * Дефолтный select для методов, вызываемых через шлюз без select.
+     * В v3 отсутствие select означает "только id" — легаси-обработчики
+     * этого не ожидают, поэтому шлюз подставляет явный список.
+     *
+     * ВАЖНО: v3 строго валидирует поля (select ['*'] даёт HTTP 400),
+     * поэтому сюда включены только поля, подтверждённые живым тестом.
+     * Полный список — после диагностики crm.deal.fields (см. V3-MIGRATION.md).
+     *
+     * @var array
+     */
+    protected static $v3DefaultSelect = [
+        'crm.deal.get' => [
+            'id', 'title', 'opportunity', 'currencyId',
+            'stageId', 'categoryId', 'contactId', 'companyId',
+        ],
+        'crm.deal.list' => [
+            'id', 'title', 'opportunity', 'currencyId',
+            'stageId', 'categoryId', 'contactId', 'companyId',
+        ],
+    ];
+
+    /**
      * Проверяет, подтверждён ли метод в REST 3.0
      *
      * @param  string $function Имя метода
@@ -190,9 +212,9 @@ class Bitrix24API
     public function request(string $function, array $params = [])
     {
         // Шлюз REST 3.0: подтверждённые методы уводим в requestV3()
-        // и конвертируем ответ к легаси-виду
+        // с конвертацией параметров (легаси -> v3) и ответа (v3 -> легаси)
         if (self::$useV3 && $this->hasV3($function)) {
-            return $this->toLegacy($function, $this->requestV3($function, $params));
+            return $this->toLegacy($function, $this->requestV3($function, $this->toLegacyParams($function, $params)));
         }
 
         $function .= '.json';
@@ -564,6 +586,95 @@ class Bitrix24API
         $snake = preg_replace('/([a-z0-9])([A-Z])/', '$1_$2', $key);
 
         return strtoupper($snake);
+    }
+
+    /**
+     * Преобразует легаси-параметры запроса к v3-формату (для шлюза)
+     *
+     * - ключ сущности: ID -> id;
+     * - select: UPPER_SNAKE -> camelCase (UF_* без изменений);
+     *   если select не задан у .get/.list — подставляется дефолт из $v3DefaultSelect;
+     * - filter: легаси ['>ID' => N] / ['ID' => N] -> v3 [['id', '>', N]] / [['id', '=', N]];
+     * - start >= 0 -> pagination {limit: 50, page: start/50 + 1};
+     *   start = -1 (режим fetchList) удаляется — фильтр по id уже задаёт окно;
+     * - order: оставляется как есть (v3-контракт проверяется отдельно).
+     *
+     * @param  string $function Имя метода без ".json"
+     * @param  array  $params   Легаси-параметры
+     * @return array Параметры в формате v3
+     */
+    public function toLegacyParams(string $function, array $params): array
+    {
+        $out = [];
+
+        // Ключ сущности
+        if (array_key_exists('ID', $params)) {
+            $out['id'] = $params['ID'];
+        } elseif (array_key_exists('id', $params)) {
+            $out['id'] = $params['id'];
+        }
+
+        // select
+        if (isset($params['select']) && is_array($params['select'])) {
+            $out['select'] = array_map([ $this, 'toV3Key' ], $params['select']);
+        } elseif (isset(self::$v3DefaultSelect[$function])) {
+            $out['select'] = self::$v3DefaultSelect[$function];
+        }
+
+        // filter: легаси-ассоциативный массив -> v3-список троек
+        if (isset($params['filter']) && is_array($params['filter'])) {
+            $out['filter'] = [];
+            foreach ($params['filter'] as $legacyKey => $value) {
+                // Разбираем оператор из начала ключа: >ID, >=ID, <ID, <=ID, !ID, ID
+                if (preg_match('/^(>=|<=|>|<|!|%)?(.+)$/', (string) $legacyKey, $m)) {
+                    $op       = $m[1] === '' ? '=' : $m[1];
+                    $field    = $this->toV3Key($m[2]);
+                    $out['filter'][] = [ $field, $op, $value ];
+                }
+            }
+        }
+
+        // start -> pagination
+        if (array_key_exists('start', $params)) {
+            $start = (int) $params['start'];
+            if ($start >= 0) {
+                $out['pagination'] = [ 'limit' => 50, 'page' => intdiv($start, 50) + 1 ];
+            }
+            // start = -1 (fetchList) — фильтр по id уже задаёт окно, pagination не нужен
+        }
+
+        // order — контракт v3 не подтверждён, пока передаём как есть
+        if (isset($params['order'])) {
+            $out['order'] = $params['order'];
+        }
+
+        // Остальное — UF-поля и прочее — передаём как есть
+        foreach ($params as $key => $value) {
+            if (str_starts_with($key, 'UF_')) {
+                $out[$key] = $value;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * UPPER_SNAKE -> camelCase; ключи UF_* не меняем; уже-camelCase не трогаем
+     */
+    private function toV3Key(string $key): string
+    {
+        if (str_starts_with($key, 'UF_')) {
+            return $key;
+        }
+
+        // Если ключ уже camelCase (нет подчёркиваний, есть строчные) — оставляем
+        if (str_contains($key, '_') === false) {
+            return $key;
+        }
+
+        $camel = lcfirst(str_replace(' ', '', ucwords(strtolower($key), '_')));
+
+        return $camel;
     }
 
     /**
