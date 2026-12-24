@@ -78,6 +78,7 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 | `e3ab794` | `.gitignore` | Рабочее дерево чистое |
 | `cc07eaa` | V3-PLAN.md | Тег отката `v3-core-start` |
 | `34ea3c7` | Шлюз `useV3` + `$v3Methods` | Прогон A/B подтверждён |
+|текущий|getListV3 + fetchListV3 (page и keyset)|Легаси vs v3: ИДЕНТИЧНО на 250 id|
 
 ## Откат
 
