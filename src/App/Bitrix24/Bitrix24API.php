@@ -760,7 +760,7 @@ class Bitrix24API
         return $out;
     }
 
-    /**
+        /**
      * UPPER_SNAKE -> camelCase; ключи UF_* не меняем; уже-camelCase не трогаем
      */
     private function toV3Key(string $key): string
@@ -769,8 +769,12 @@ class Bitrix24API
             return $key;
         }
 
-        // Если ключ уже camelCase (нет подчёркиваний, есть строчные) — оставляем
         if (str_contains($key, '_') === false) {
+            // Целиком верхний регистр без подчёркиваний (TITLE, ID, OPPORTUNITY) — легаси-ключ
+            if (ctype_upper($key)) {
+                return strtolower($key);
+            }
+            // Уже camelCase (нет подчёркиваний, есть строчные) — не трогаем
             return $key;
         }
 
@@ -778,6 +782,7 @@ class Bitrix24API
 
         return $camel;
     }
+
 
     /**
      * Отправляет пакет запросов в API системы Битрикс24
