@@ -84,6 +84,7 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 | `65642d4` | `toV3Key()`: UPPER_SNAKE с `_` → camelCase | COMPANY_ID/STAGE_ID прошли валидатор |
 | `2553ffd` | `convertFieldsV3()`: float-конверсия записи | Запись через шлюз подтверждена |
 | `70a8e21` | Очистка полей: money → `null`, `''` → `0.0` | Очистка через шлюз совпадает с легаси |
+| `f81a96a` | Нормализация order в toLegacyParams, crm.deal.list в v3Methods | order, -1 и fetchList через шлюз: порядок совпал с легаси |
 
 ## Откат
 
