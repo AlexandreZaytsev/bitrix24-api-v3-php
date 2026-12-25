@@ -341,6 +341,7 @@ class Bitrix24API
      * Перечень кэшируется; из него вычитаются поля $v3SelectExclude.
      * @return string[]|null null — перечень недоступен (фолбэк на дефолт)
      */
+    /*
     protected function v3FullSelect(string $function): ?array
     {
         $entity = self::v3EntityOf($function);
@@ -360,6 +361,71 @@ class Bitrix24API
         }
         return self::$v3FieldCache[$entity];
     }
+    */
+    /**
+     * Полный select для сущности из crm.*.field.list (v3) —
+     * эмуляция легаси-семантики «без select = все поля».
+     *
+     * Перечень шире допустимого select: часть полей get/list-DTO
+     * отвергает (400, по одному за запрос). Поэтому после вычитания
+     * $v3SelectExclude набор зачищается адаптивно: пробный list с
+     * pagination limit=1, имя отвергнутого поля разбирается из ошибки
+     * ("Не удается распознать выражение select `X`" /
+     *  "Неизвестное поле `X` для сущности `...Dto`"), поле вычитается,
+     * повтор — до валидного набора. Результат кэшируется на процесс.
+     *
+     * @return array v3-имена полей
+     */
+    protected function v3FullSelect(string $function): array
+    {
+        $entity = self::v3EntityOf($function);
+        if (isset(self::$v3FieldCache[$entity])) {
+            return self::$v3FieldCache[$entity];
+        }
+
+        $parts = explode('.', $entity);
+        $fr    = $this->requestV3($parts[0] . '.' . $parts[1] . '.field.list', []);
+
+        $names = [];
+        foreach (($fr['items'] ?? []) as $k => $v) {
+            $names[] = is_string($k) ? $k : (string) ($v['name'] ?? '');
+        }
+        $names = array_values(array_filter($names));
+        $names = array_values(array_diff($names, self::$v3SelectExclude[$entity] ?? []));
+
+        // Адаптивная зачистка: 400 -> вычитаем поле из ошибки -> повтор
+        $attempt = 0;
+        while (true) {
+            try {
+                $this->requestV3($parts[0] . '.' . $parts[1] . '.list', [
+                    'select'     => $names,
+                    'pagination' => [ 'limit' => 1, 'page' => 1 ],
+                ]);
+                break; // select валиден
+            } catch (Bitrix24APIException $e) {
+                if (!preg_match('/`([^`]+)`/', $e->getMessage(), $m)) {
+                    throw $e; // не могу разобрать — наверх, там фолбэк на дефолт
+                }
+                $field = $m[1];
+                $pos   = array_search($field, $names, true);
+                if ($pos === false) {
+                    throw $e; // защита от зацикливания
+                }
+                unset($names[$pos]);
+                $names = array_values($names);
+                $attempt++;
+                if ($attempt > 40) {
+                    throw $e; // аномалия — наверх
+                }
+            }
+        }
+
+        self::$v3FieldCache[$entity] = $names;
+        return $names;
+    }
+
+
+
 
 
     /**
