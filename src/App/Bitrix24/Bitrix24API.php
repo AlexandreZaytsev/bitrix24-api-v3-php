@@ -183,8 +183,6 @@ class Bitrix24API
             'birthdayTime' => 'BIRTHDATE',
             'createdTime'  => 'DATE_CREATE',
             'updatedTime'  => 'DATE_MODIFY',
-//            'createdById'  => 'CREATED_BY',
-//            'updatedById'  => 'MODIFY_BY_ID',
             'createdById'  => 'CREATED_BY_ID',
             'updatedById'  => 'MODIFY_BY_ID',
             'sourceId'     => 'SOURCE_ID',
