@@ -294,6 +294,11 @@ class Bitrix24API
         'crm.deal' => ['OPPORTUNITY', 'TAX_VALUE'],
     ];
 
+/** v3 date-only ("YYYY-MM-DD") -> легаси ISO-момент ("YYYY-MM-DDT00:00:00+00:00",
+     *  тот же момент, что у легаси: полночь UTC в смещении портала). */
+    public static array $v3DateOnlyToIso = [
+        'crm.deal' => ['BEGINDATE', 'CLOSEDATE'],
+    ];    
 
     /** Нерегулярные пустоты: v3 null -> легаси '' (легаси отдаёт пустую строку). */
     public static array $v3NullToEmpty = [
@@ -1058,15 +1063,18 @@ class Bitrix24API
     }
 
     /**
-     * Преобразует запись v3 в легаси-форму (этап 2).
+     * Преобразует запись v3 в легаси-форму (этапы 2-3).
      *
      * - money-ветка (коммит 6f723cf): v3-структура {sum, currencyId} ->
      *   строка легаси "сумма|валюта"; null (пустое money) остаётся null
      *   (известное ограничение, факт чтения).
-     * - utm: объект v3 разворачивается в 5 легаси-полей (сущностно-независимо,
-     *   utm есть у deal и contact).
-     * - для сущностей с конфигом (crm.contact): мультиполя, объекты-пользователи,
-     *   нерегулярные переименования, нормализация bool/пустот UF.
+     * - utm: объект v3 разворачивается в 5 легаси-полей (сущностно-независимо).
+     * - для сущностей с конфигом (crm.contact, crm.deal, crm.company):
+     *   мультиполя, объекты-пользователи, нерегулярные переименования,
+     *   справочные поля (refObject: объект {id,name,sort} -> код),
+     *   нормализация bool/пустот UF, money-числа ("0.00"),
+     *   date-only ("YYYY-MM-DD" -> "YYYY-MM-DDT00:00:00+00:00"),
+     *   пустота Y/N-поля -> "N" (IS_NEW).
      * - прочие ключи — регулярная конвертация toLegacyKey().
      */
     private function convertRecordV3ToLegacy(string $function, array $item): array
@@ -1153,6 +1161,8 @@ class Bitrix24API
             $emptyToNull   = self::$v3EmptyToNull[$entity] ?? [];
             $ufListToFalse = self::$v3UfListToFalse[$entity] ?? [];
             $numMoney      = self::$v3NumberToMoney[$entity] ?? [];
+            $dateOnlyIso = self::$v3DateOnlyToIso[$entity] ?? [];
+
             foreach ($out as $k => $v) {
                 if (is_bool($v)) {
                     if (in_array($k, $bools, true)) {
@@ -1160,6 +1170,14 @@ class Bitrix24API
                     } elseif (str_starts_with($k, 'UF_')) {
                         $out[$k] = $v ? '1' : '0';
                     }
+                } elseif (in_array($k, $bools, true) && ($v === null || $v === '')) {
+                    // Пустота Y/N-поля (IS_NEW: v3 отдаёт null/'') -> легаси 'N'
+                    $out[$k] = 'N';
+                } elseif (in_array($k, $dateOnlyIso, true) && is_string($v)
+                          && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
+                    // v3 date-only -> полный ISO; момент совпадает с легаси
+                    // (легаси кодирует полночь UTC в смещении портала)
+                    $out[$k] = $v . 'T00:00:00+00:00';
                 } elseif (str_starts_with($k, 'UF_')) {
                     if ($v === null) {
                         $out[$k] = '';
