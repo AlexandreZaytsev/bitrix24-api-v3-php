@@ -186,6 +186,11 @@ class Bitrix24API
         'crm.contact' => ['UF_CRM_1670322710'],
     ];    
 
+    /** Поля явного select, вычтенные фильтром по перечню (кандидат №2):
+     *  сущность => список v3-имён (накапливается за процесс). */
+    public static array $v3SelectDropped = [];
+
+
     /**
      * Слот money-полей конкретного портала (UF_CRM_...), которые v3
      * принимает только структурой MoneyDto. Заполняется в боевом проекте:
@@ -1255,6 +1260,9 @@ class Bitrix24API
      *
      * - ключ сущности: ID -> id;
      * - select: UPPER_SNAKE -> camelCase (UF_* без изменений);
+     *   ЯВНЫЙ select фильтруется по перечню field.list (кандидат №2):
+     *   неизвестные v3 поля вычитаются в $v3SelectDropped, пустой
+     *   результат — исключение; select из v3FullSelect() не фильтруется.
      *   если select не задан у .get/.list — подставляется дефолт из $v3DefaultSelect;
      *
      * - filter: легаси ['>ID' => N] / ['ID' => N] -> v3 [['id', '>', N]] / [['id', '=', N]];
@@ -1290,22 +1298,48 @@ class Bitrix24API
         }
 
         // select
-        /*
         if (isset($params['select']) && is_array($params['select'])) {
             $select = array_map($toV3Name, $params['select']);
             // UTM_* схлопываются в один объект utm — дубли убираем
-            $out['select'] = array_values(array_unique($select));
-        } elseif (isset(self::$v3DefaultSelect[$function])) {
-            $out['select'] = self::$v3DefaultSelect[$function];
-            if (isset(self::$v3SelectExtra[$function])) {
-                $out['select'] = array_merge($out['select'], self::$v3SelectExtra[$function]);
+            $select = array_values(array_unique($select));
+
+            // Кандидат №2: фильтрация ЯВНОГО select по перечню field.list.
+            // Контрактные поля v3 (адресный блок, PARENT_ID_*, UF вне перечня)
+            // вычитаются вместо 400 — легаси-семантика «поля нет — не
+            // вернулось». Перечень недоступен — select идёт как есть
+            // (фильтрация не добавляет новых точек отказа).
+            try {
+                $known = $this->v3FullSelect($function); // кэш или field.list
+            } catch (\Throwable $e) {
+                $known = null;
             }
-        }
-        */
-        if (isset($params['select']) && is_array($params['select'])) {
-            $select = array_map($toV3Name, $params['select']);
-            // UTM_* схлопываются в один объект utm — дубли убираем
-            $out['select'] = array_values(array_unique($select));
+            if ($known !== null) {
+                $knownF = array_flip($known);
+                $keep = []; $drop = [];
+                foreach ($select as $f) {
+                    // 'utm' — объект UTM (факты 30, 36): принимается select'ом,
+                    // в перечне может отсутствовать — не вычитаем
+                    if (isset($knownF[$f]) || $f === 'utm') {
+                        $keep[] = $f;
+                    } else {
+                        $drop[] = $f;
+                    }
+                }
+                if ($drop !== []) {
+                    self::$v3SelectDropped[$entity] = array_values(array_unique(
+                        array_merge(self::$v3SelectDropped[$entity] ?? [], $drop)
+                    ));
+                }
+                if ($keep === []) {
+                    // Вычли всё — честный отказ лучше молчаливого «только id»
+                    throw new Bitrix24APIException(
+                        "select для {$function}: все поля отвергнуты v3 ("
+                        . implode(', ', $drop) . ')'
+                    );
+                }
+                $select = $keep;
+            }
+            $out['select'] = $select;
         } else {
             // Без select: пересборка полного перечня (легаси-семантика
             // «без select = все поля»); при недоступности перечня —
@@ -1332,7 +1366,6 @@ class Bitrix24API
                 // Разбираем оператор из начала ключа: >ID, >=ID, <ID, <=ID, !ID, ID
                 if (preg_match('/^(>=|<=|>|<|!|%)?(.+)$/', (string) $legacyKey, $m)) {
                     $op       = $m[1] === '' ? '=' : $m[1];
-//                    $field    = $this->toV3Key($m[2]);
                     $field    = $toV3Name($m[2]);
 
                     // v3-валидатор строго типизирован (V3-MIGRATION.md, факт 27):
@@ -1370,7 +1403,6 @@ class Bitrix24API
         if (isset($params['order']) && is_array($params['order'])) {
             $out['order'] = [];
             foreach ($params['order'] as $key => $dir) {
-//                $key = $this->toV3Key((string) $key);
                 $key = $toV3Name((string) $key);
                 if ($dir === -1 || $dir === '-1') {
                     $dir = 'DESC';
@@ -1392,6 +1424,7 @@ class Bitrix24API
 
         return $out;
     }
+
 
     /**
      * UPPER_SNAKE -> camelCase; ключи UF_* не меняем; уже-camelCase не трогаем
