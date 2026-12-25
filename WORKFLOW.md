@@ -112,6 +112,8 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 | `b28c82e` | Адаптивная зачистка select в v3FullSelect (v3 валидирует поля по одному) | полная зачистка прошла; deal: 78 расхождений (нет конфига) |
 | `dbc31f3` | Сущность-конфиг crm.deal (rename, мультиполя, юзеры, bool, money) | deal: 78 -> 3 расхождений |
 | `92a4c67` | Нормализация IS_NEW (пустота -> N), date-only -> ISO (BEGINDATE/CLOSEDATE) | get без select: 0 расхождений на deal/contact/company; кандидат №1 закрыт |
+| `2be2bca` | Слот: IS_NEW добавлен в $v3BoolLegacy['crm.deal'] | пустота IS_NEW заработала (N); сообщение продублировано ошибочно |
+| `1f379cb` | Кандидат №2: фильтрация явного select (.list) по перечню field.list, слот $v3SelectDropped; .get — игнор select и полный перечень (легаси-паритет); guard: методам записи select не назначается. Тест test_v3_selectfilter.php: 3 секции OK |
 
 
 ## Откат
