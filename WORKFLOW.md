@@ -78,7 +78,12 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 | `e3ab794` | `.gitignore` | Рабочее дерево чистое |
 | `cc07eaa` | V3-PLAN.md | Тег отката `v3-core-start` |
 | `34ea3c7` | Шлюз `useV3` + `$v3Methods` | Прогон A/B подтверждён |
-|текущий|getListV3 + fetchListV3 (page и keyset)|Легаси vs v3: ИДЕНТИЧНО на 250 id|
+| `6f723cf` | Ветка money в конвертере ответа + пакет-мост | Batch и money подтверждены прогонами |
+| `32dfd5c` | `toV3Key()`: UPPER_SNAKE без `_` → нижний регистр | cmd-строки с легаси-ключами прошли |
+| `24fcd89` | Подстановка маркеров, алиасы `as` | Подстановка в batch подтверждена |
+| `65642d4` | `toV3Key()`: UPPER_SNAKE с `_` → camelCase | COMPANY_ID/STAGE_ID прошли валидатор |
+| `2553ffd` | `convertFieldsV3()`: float-конверсия записи | Запись через шлюз подтверждена |
+| `70a8e21` | Очистка полей: money → `null`, `''` → `0.0` | Очистка через шлюз совпадает с легаси |
 
 ## Откат
 
