@@ -833,7 +833,10 @@ class Bitrix24API
      * - ключ сущности: ID -> id;
      * - select: UPPER_SNAKE -> camelCase (UF_* без изменений);
      *   если select не задан у .get/.list — подставляется дефолт из $v3DefaultSelect;
+     *
      * - filter: легаси ['>ID' => N] / ['ID' => N] -> v3 [['id', '>', N]] / [['id', '=', N]];
+     *   строки из цифр в id-подобных полях (id, *Id; кроме UF_*) -> int (v3 строго типизирован);
+     * 
      * - start >= 0 -> pagination {limit: 50, page: start/50 + 1};
      *   start = -1 (режим fetchList) удаляется — фильтр по id уже задаёт окно;
      * - order: оставляется как есть (v3-контракт проверяется отдельно).
@@ -871,6 +874,21 @@ class Bitrix24API
                 if (preg_match('/^(>=|<=|>|<|!|%)?(.+)$/', (string) $legacyKey, $m)) {
                     $op       = $m[1] === '' ? '=' : $m[1];
                     $field    = $this->toV3Key($m[2]);
+
+                    // v3-валидатор строго типизирован (V3-MIGRATION.md, факт 27):
+                    // значения id-подобных фильтров требуют int; легаси-код
+                    // (fetchList и обработчики) передаёт ID строками.
+                    // Строки из одних цифр -> int. UF_* не трогаются;
+                    // нечисловые значения (stageId и пр.) не проходят ctype_digit.
+                    if (
+                        is_string($value)
+                        && ctype_digit($value)
+                        && !str_starts_with($m[2], 'UF_')
+                        && ($field === 'id' || str_ends_with($field, 'Id'))
+                    ) {
+                        $value = (int) $value;
+                    }
+
                     $out['filter'][] = [ $field, $op, $value ];
                 }
             }
