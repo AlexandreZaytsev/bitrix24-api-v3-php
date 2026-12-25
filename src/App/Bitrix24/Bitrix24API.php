@@ -190,11 +190,23 @@ class Bitrix24API
             'sourceId'     => 'SOURCE_ID',
             'hasIm'        => 'HAS_IMOL',
         ],
+        
+        'crm.company' => [
+            'createdTime' => 'DATE_CREATE',
+            'updatedTime' => 'DATE_MODIFY',
+            'hasIm'       => 'HAS_IMOL',
+        ],
     ];
 
     /** Мультиполя: v3-имя => [легаси-имя, TYPE_ID]. */
     public static array $v3Multipoly = [
         'crm.contact' => [
+            'phone' => ['PHONE', 'PHONE'],
+            'email' => ['EMAIL', 'EMAIL'],
+            'web'   => ['WEB',   'WEB'],
+            'im'    => ['IM',    'IM'],
+        ],
+        'crm.company' => [
             'phone' => ['PHONE', 'PHONE'],
             'email' => ['EMAIL', 'EMAIL'],
             'web'   => ['WEB',   'WEB'],
@@ -210,17 +222,24 @@ class Bitrix24API
             'updatedBy'      => 'MODIFY_BY_ID',
             'lastActivityBy' => 'LAST_ACTIVITY_BY',
         ],
+        'crm.company' => [
+            'createdBy'      => 'CREATED_BY_ID',
+            'updatedBy'      => 'MODIFY_BY_ID',
+            'lastActivityBy' => 'LAST_ACTIVITY_BY',
+        ],
     ];
 
     /** Стандартные bool-поля легаси Y/N (v3 отдаёт true/false). */
     public static array $v3BoolLegacy = [
         'crm.contact' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'OPENED', 'HAS_IMOL'],
+        'crm.company' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'HAS_IMOL'],
     ];
 
 /** Списковые UF, где легаси-пустота = false (v3 отдаёт []); заполняется по порталу. */
     public static array $v3UfListToFalse = [
 //        'crm.contact' => ['UF_CRM_1667061803'],
         'crm.contact' => ['UF_CRM_1667061803', 'UF_CRM_63A41C6FCB31D'],
+        'crm.company' => ['UF_CRM_1667137027'],
     ];
 
     /** Нерегулярные пустоты: v3 null -> легаси '' (легаси отдаёт пустую строку). */
