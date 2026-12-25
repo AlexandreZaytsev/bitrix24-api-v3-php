@@ -216,6 +216,15 @@ class Bitrix24API
             'updatedById' => 'MODIFY_BY_ID',
             'hasIm'       => 'HAS_IMOL',
         ],
+        'crm.deal' => [
+            'createdTime' => 'DATE_CREATE',
+            'updatedTime' => 'DATE_MODIFY',
+            'createdById' => 'CREATED_BY_ID',
+            'updatedById' => 'MODIFY_BY_ID',
+            'beginTime'   => 'BEGINDATE',
+            'closeTime'   => 'CLOSEDATE',
+            'myCompanyId' => 'MYCOMPANY_ID',
+        ],
     ];
 
     /** Мультиполя: v3-имя => [легаси-имя, TYPE_ID]. */
@@ -227,6 +236,12 @@ class Bitrix24API
             'im'    => ['IM',    'IM'],
         ],
         'crm.company' => [
+            'phone' => ['PHONE', 'PHONE'],
+            'email' => ['EMAIL', 'EMAIL'],
+            'web'   => ['WEB',   'WEB'],
+            'im'    => ['IM',    'IM'],
+        ],
+        'crm.deal' => [
             'phone' => ['PHONE', 'PHONE'],
             'email' => ['EMAIL', 'EMAIL'],
             'web'   => ['WEB',   'WEB'],
@@ -247,12 +262,18 @@ class Bitrix24API
             'updatedBy'      => 'MODIFY_BY_ID',
             'lastActivityBy' => 'LAST_ACTIVITY_BY',
         ],
+        'crm.deal' => [
+            'createdBy'      => 'CREATED_BY_ID',
+            'updatedBy'      => 'MODIFY_BY_ID',
+            'lastActivityBy' => 'LAST_ACTIVITY_BY',
+        ],        
     ];
 
     /** Стандартные bool-поля легаси Y/N (v3 отдаёт true/false). */
     public static array $v3BoolLegacy = [
         'crm.contact' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'OPENED', 'HAS_IMOL'],
         'crm.company' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'HAS_IMOL', 'OPENED'],
+        'crm.deal' => ['OPENED', 'CLOSED', 'IS_MANUAL_OPPORTUNITY', 'IS_REPEATED_APPROACH', 'IS_RETURN_CUSTOMER'],
     ];
 
 /** Списковые UF, где легаси-пустота = false (v3 отдаёт []); заполняется по порталу. */
@@ -270,6 +291,7 @@ class Bitrix24API
     /** Числовые поля, легаси-формат которых "0.00" (v3 отдаёт число). */
     public static array $v3NumberToMoney = [
         'crm.company' => ['REVENUE'],
+        'crm.deal' => ['OPPORTUNITY', 'TAX_VALUE'],
     ];
 
 
