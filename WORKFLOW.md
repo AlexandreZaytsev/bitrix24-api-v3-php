@@ -99,17 +99,24 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 | `1e18158` | int-нормализация id-подобных значений фильтра | полный обход: 123 стр./6131 эл., последовательности идентичны |
 | `f6e3399` | Этап 2: сущность-конфиг crm.contact (карты, мультиполя, объекты), фикс elseif select | сравнение вскрыло 5 расхождений — 4 системных паттерна |
 | `9a98c01` (+ слот-коммит) | Фиксы: CREATED_BY_ID, слоты пустот, формат lastCommunication; crm.contact в v3Methods | сравнение: 0 расхождений, list топ-10 OK |
-| `<hash>` | Слот-коммит этапа 2: UF_CRM_63A41C6FCB31D в пустотный слот, GET/LIST через шлюз | шлюз contact: GET 9 полей OK, LIST топ-5 OK (50/50) |
-| `<hash>` | Этап 3: сущность-конфиг crm.company (карты, мультиполя, refObject, numberToMoney, OPENED bool) | сравнение вскрыло: 12 «недоступных» полей из-за пропущенной карты, 4 расхождения (2 новых класса) |
-| `<hash>` | Фикс refObject (isset → in_array), rename ById для company | REVENUE/OPENED починились, list с UTM_SOURCE прошёл; rename-ветки не сработали (missing/extra парами) |
+| `df9fa3f` | Слот-коммит этапа 2: UF_CRM_63A41C6FCB31D в пустотный слот, GET/LIST через шлюз | шлюз contact: GET 9 полей OK, LIST топ-5 OK (50/50) |
+| `5bb3856` | Факты 29–33 в V3-MIGRATION.md, сравнение CONTACT | контакт: 0 расхождений, missing 10 контрактных; шаг 2 закрыт |
+| `211c76f` | Этап 3: сущность-конфиг crm.company (карты, мультиполя, refObject, numberToMoney, OPENED bool) | сравнение вскрыло: 12 «недоступных» полей из-за пропущенной карты, 4 расхождения (2 новых класса) |
+| `4522a3c` | Карта легаси→v3 для company, слоты refObject/numberToMoney, OPENED bool | конфиг компании дополнен |
+| `030258a` | Фикс refObject (isset → in_array), rename ById для company | REVENUE/OPENED починились, list с UTM_SOURCE прошёл; rename-ветки не сработали (missing/extra парами) |
 | `1e31148` | Попытка «восстановления» ветки crm.company в v3FieldRename | файл был корректен: 2 deletions, прогон без изменений — указало на конвертер |
 | `ab7f94a` | Восстановлена ветка rename (6) в конвертере, удалён дубликат 6b (isset-вариант) | company: 0 расхождений, missing 23 контрактных; contact: 0 расхождений — честный ноль |
-| `<hash>` | crm.company.get/list в v3Methods, дефолтный select компании | шлюз company: GET 12 полей OK, LIST топ-5 OK (50/50); шаг 3 закрыт |
+| `0ba2397` | crm.company.get/list в v3Methods, дефолтный select компании | шлюз company: GET 12 полей OK, LIST топ-5 OK (50/50); шаг 3 закрыт |
+| `93fce23` | WORKFLOW.md — история итераций этапов 2–3, уроки инцидента rename | документация синхронизирована |
+| `6f0f16f` | Пересборка дефолтного select из field.list (v3FullSelect) | первая попытка: 400 на trackingTrace (271-е поле перечня) |
+| `b28c82e` | Адаптивная зачистка select в v3FullSelect (v3 валидирует поля по одному) | полная зачистка прошла; deal: 78 расхождений (нет конфига) |
+| `dbc31f3` | Сущность-конфиг crm.deal (rename, мультиполя, юзеры, bool, money) | deal: 78 -> 3 расхождений |
+| `92a4c67` | Нормализация IS_NEW (пустота -> N), date-only -> ISO (BEGINDATE/CLOSEDATE) | get без select: 0 расхождений на deal/contact/company; кандидат №1 закрыт |
 
 
 ## Откат
 
-- Код: `git reset --hard v3-core-start` (при необходимости с `--force` пуше).
+- Код: `git reset --hard v3-core-start` (при необходимости с `--force`-пушем).
 - Данные: `composer update` вернёт состояние по нужному коммиту.
 - Старый пакет `andrey-tech/` удалён — откат теперь касается только
   `alexandrezaytsev/`.
