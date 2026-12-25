@@ -273,7 +273,7 @@ class Bitrix24API
     public static array $v3BoolLegacy = [
         'crm.contact' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'OPENED', 'HAS_IMOL'],
         'crm.company' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'HAS_IMOL', 'OPENED'],
-        'crm.deal' => ['OPENED', 'CLOSED', 'IS_MANUAL_OPPORTUNITY', 'IS_REPEATED_APPROACH', 'IS_RETURN_CUSTOMER'],
+        'crm.deal' => ['OPENED', 'CLOSED', 'IS_MANUAL_OPPORTUNITY', 'IS_NEW', 'IS_REPEATED_APPROACH', 'IS_RETURN_CUSTOMER'],
     ];
 
 /** Списковые UF, где легаси-пустота = false (v3 отдаёт []); заполняется по порталу. */
