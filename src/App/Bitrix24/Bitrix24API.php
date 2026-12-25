@@ -128,6 +128,8 @@ class Bitrix24API
         'crm.deal.get',
         'crm.deal.update',
         'crm.deal.list',
+        'crm.contact.get',
+        'crm.contact.list',
     ];
 
     /**
@@ -217,7 +219,8 @@ class Bitrix24API
 
 /** Списковые UF, где легаси-пустота = false (v3 отдаёт []); заполняется по порталу. */
     public static array $v3UfListToFalse = [
-        'crm.contact' => ['UF_CRM_1667061803'],
+//        'crm.contact' => ['UF_CRM_1667061803'],
+        'crm.contact' => ['UF_CRM_1667061803', 'UF_CRM_63A41C6FCB31D'],
     ];
 
     /** Нерегулярные пустоты: v3 null -> легаси '' (легаси отдаёт пустую строку). */
