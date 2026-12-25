@@ -30,7 +30,10 @@
  * v3.0.0 (24.12.2026) Поддержка REST 3.0: requestV3(), buildV3Url(), генераторы getListV3/fetchListV3,
  *                     конвертер toLegacy, шлюз в request() по флагу self::$useV3
  *
- */
+ * v3.1.0 (25.12.2026) Этап 2: сущность-конфиг (crm.contact): карта нерегулярных
+ *                     имён, мультиполя, объекты-пользователи/utm/lastCommunication,
+ *                     нормализация bool/пустот UF; int-нормализация id-фильтров. 
+*/
 
 declare(strict_types=1);
 
@@ -134,7 +137,8 @@ class Bitrix24API
      *
      * ВАЖНО: v3 строго валидирует поля (select ['*'] даёт HTTP 400),
      * поэтому сюда включены только поля, подтверждённые живым тестом.
-     * Полный список — после диагностики crm.deal.fields (см. V3-MIGRATION.md).
+     * Полный перечень полей в v3 доступен через crm.deal.field.list (280 имён,
+     * разведка 2026-12-25) — пересборка дефолтного select из перечня отдельно.
      *
      * @var array
      */
@@ -168,6 +172,73 @@ class Bitrix24API
      * @var array
      */
     public static $v3MoneyWriteFields = [];
+
+    // ===== V3: сущность-конфиг (этап 2) =====
+
+    /** Нерегулярные переименования v3 -> легаси. Регулярные — в toLegacyKey(). */
+    public static array $v3FieldRename = [
+        'crm.contact' => [
+            'birthdayTime' => 'BIRTHDATE',
+            'createdTime'  => 'DATE_CREATE',
+            'updatedTime'  => 'DATE_MODIFY',
+            'createdById'  => 'CREATED_BY',
+            'updatedById'  => 'MODIFY_BY_ID',
+            'sourceId'     => 'SOURCE_ID',
+            'hasIm'        => 'HAS_IMOL',
+        ],
+    ];
+
+    /** Мультиполя: v3-имя => [легаси-имя, TYPE_ID]. */
+    public static array $v3Multipoly = [
+        'crm.contact' => [
+            'phone' => ['PHONE', 'PHONE'],
+            'email' => ['EMAIL', 'EMAIL'],
+            'web'   => ['WEB',   'WEB'],
+            'im'    => ['IM',    'IM'],
+        ],
+    ];
+
+    /** Объекты-пользователи: v3-имя => легаси-имя (легаси-значение — строка id или null). */
+    public static array $v3UserRef = [
+        'crm.contact' => [
+            'createdBy'      => 'CREATED_BY',
+            'updatedBy'      => 'MODIFY_BY_ID',
+            'lastActivityBy' => 'LAST_ACTIVITY_BY',
+        ],
+    ];
+
+    /** Стандартные bool-поля легаси Y/N (v3 отдаёт true/false). */
+    public static array $v3BoolLegacy = [
+        'crm.contact' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'OPENED', 'HAS_IMOL'],
+    ];
+
+    /** Развёртка объекта utm (сущностно-независимо). */
+    public static array $v3UtmMap = [
+        'source'   => 'UTM_SOURCE',
+        'medium'   => 'UTM_MEDIUM',
+        'campaign' => 'UTM_CAMPAIGN',
+        'content'  => 'UTM_CONTENT',
+        'term'     => 'UTM_TERM',
+    ];
+
+    /** Карта легаси -> v3 для select/filter/order (зеркало переименований + объекты). */
+    public static array $v3FieldMapLegacy = [
+        'crm.contact' => [
+            'BIRTHDATE'             => 'birthdayTime',
+            'DATE_CREATE'           => 'createdTime',
+            'DATE_MODIFY'           => 'updatedTime',
+            'CREATED_BY'            => 'createdById',
+            'MODIFY_BY_ID'          => 'updatedById',
+            'SOURCE_ID'             => 'sourceId',
+            'HAS_IMOL'              => 'hasIm',
+            'LAST_COMMUNICATION_TIME' => 'lastCommunication',
+            'UTM_SOURCE'            => 'utm',
+            'UTM_MEDIUM'            => 'utm',
+            'UTM_CAMPAIGN'          => 'utm',
+            'UTM_CONTENT'           => 'utm',
+            'UTM_TERM'              => 'utm',
+        ],
+    ];
 
         /**
      * Проверяет, подтверждён ли метод в REST 3.0
@@ -747,18 +818,24 @@ class Bitrix24API
     /**
      * Преобразует ответ v3 к легаси-виду (конвертер для шлюза)
      *
-     * Ключи: camelCase -> UPPER_SNAKE (currencyId -> CURRENCY_ID).
-     * Поля UF_* остаются без изменений.
-     * Числовые значения приводятся к строке — как отдаёт легаси.
-     *
      * Форма ответа совпадает с легаси:
      * - для *.list — плоский массив записей (легаси request('crm.deal.list') отдаёт список сделок);
      * - для *.get  — одиночная запись.
      *
+     * Ключи: camelCase -> UPPER_SNAKE (currencyId -> CURRENCY_ID).
+     * Поля UF_* остаются без изменений.
+     * Числовые значения приводятся к строке — как отдаёт легаси.
+     *
+     * Этап 2 (сущность-конфиг): имя метода передаётся в convertRecordV3ToLegacy()
+     * для выбора конфига сущности (мультиполя, объекты-пользователи, utm,
+     * нерегулярные переименования, нормализация bool/пустот UF — для сущностей,
+     * перечисленных в $v3FieldRename). Для остальных сущностей — только
+     * регулярная конвертация ключей и money-ветка.
+     *
      * Известное ограничение: денежные поля легаси отдаёт строками вида "25075.00",
      * конвертер даёт "25075" — тип и значение совместимы, но не побайтовый формат.
      *
-     * @param  string $function Имя метода
+     * @param  string $function Имя метода (например 'crm.deal.get', 'crm.contact.list')
      * @param  array  $v3Data   Ответ v3 (сырой result)
      * @return array Ответ в легаси-формате
      */
@@ -768,48 +845,146 @@ class Bitrix24API
         if (isset($v3Data['items']) && is_array($v3Data['items'])) {
             $out = [];
             foreach ($v3Data['items'] as $record) {
-                $out[] = $this->convertRecordV3ToLegacy($record);
+                $out[] = $this->convertRecordV3ToLegacy($function, $record);
             }
             return $out;
         }
 
         // .get: одиночная запись
         if (isset($v3Data['item']) && is_array($v3Data['item'])) {
-            return $this->convertRecordV3ToLegacy($v3Data['item']);
+            return $this->convertRecordV3ToLegacy($function, $v3Data['item']);
         }
 
         return $v3Data;
     }
 
     /**
-     * Одна запись: camelCase -> UPPER_SNAKE, числа -> строки
+     * Преобразует запись v3 в легаси-форму (этап 2).
+     *
+     * - money-ветка (коммит 6f723cf): v3-структура {sum, currencyId} ->
+     *   строка легаси "сумма|валюта"; null (пустое money) остаётся null
+     *   (известное ограничение, факт чтения).
+     * - utm: объект v3 разворачивается в 5 легаси-полей (сущностно-независимо,
+     *   utm есть у deal и contact).
+     * - для сущностей с конфигом (crm.contact): мультиполя, объекты-пользователи,
+     *   нерегулярные переименования, нормализация bool/пустот UF.
+     * - прочие ключи — регулярная конвертация toLegacyKey().
      */
-    private function convertRecordV3ToLegacy(array $record): array
+    private function convertRecordV3ToLegacy(string $function, array $item): array
     {
+        $entity    = self::v3EntityOf($function);
+        $hasConfig = isset(self::$v3FieldRename[$entity]);
+        $rename     = self::$v3FieldRename[$entity] ?? [];
+        $multipoly  = self::$v3Multipoly[$entity] ?? [];
+        $userRef    = self::$v3UserRef[$entity] ?? [];
         $out = [];
 
-        foreach ($record as $key => $value) {
+        foreach ($item as $k => $value) {
+            $k = (string) $k;
 
-            // money: v3 отдаёт структуру {sum, currencyId}, легаси — строку "sum|currencyId".
-            // Подтверждено живым прогоном: UF_CRM_1669274926 v3 -> {sum:25075, currencyId:RUB},
-            // легаси -> "25075|RUB" (без десятичных нулей — в форме UF их и не было).
+            // 1) money: v3-структура -> строка легаси (не для null — пустое money не трогаем)
             if (is_array($value) && array_key_exists('sum', $value) && array_key_exists('currencyId', $value)) {
-                $out[$this->toLegacyKey($key)] = $value['sum'] . '|' . $value['currencyId'];
+                $out[$this->toLegacyKey($k)] = $value['sum'] . '|' . $value['currencyId'];
                 continue;
             }
 
-            $legacyKey = $this->toLegacyKey($key);
+            // 2) мультиполя (конфиг)
+            if (isset($multipoly[$k])) {
+                [$legName, $typeId] = $multipoly[$k];
+                $out[$legName] = $this->convertMultipolyV3ToLegacy($value, $typeId);
+                continue;
+            }
 
-            if (is_array($value)) {
-                $out[$legacyKey] = $value; // вложенные структуры не трогаем
-            } elseif (is_int($value) || is_float($value)) {
-                $out[$legacyKey] = (string) $value;
-            } else {
-                $out[$legacyKey] = $value;
+            // 3) объект utm -> 5 легаси-полей
+            if ($k === 'utm') {
+                foreach (self::$v3UtmMap as $uk => $legName) {
+                    $out[$legName] = is_array($value) ? ($value[$uk] ?? null) : null;
+                }
+                continue;
+            }
+
+            // 4) lastCommunication -> LAST_COMMUNICATION_TIME (конфиг)
+            if ($k === 'lastCommunication' && is_array($value)) {
+                $out['LAST_COMMUNICATION_TIME'] = $value['communicationTime'] ?? null;
+                continue;
+            }
+
+            // 5) объекты-пользователи (конфиг): id -> строка
+            if (isset($userRef[$k]) && is_array($value)) {
+                $legName = $userRef[$k];
+                if (!array_key_exists($legName, $out)) {
+                    $out[$legName] = isset($value['id']) ? (string) $value['id'] : null;
+                }
+                continue;
+            }
+
+            // 6) нерегулярные переименования (конфиг)
+            if (isset($rename[$k])) {
+                $out[$rename[$k]] = is_int($value) && str_ends_with($k, 'ById') ? (string) $value : $value;
+                continue;
+            }
+
+            // 7) регулярные ключи
+            $out[$this->toLegacyKey($k)] = $value;
+        }
+
+        // 8) нормализация значений — только для сущностей с конфигом
+        //    (поведение deal не меняется до сравнительного прогона)
+        if ($hasConfig) {
+            $bools = self::$v3BoolLegacy[$entity] ?? [];
+            foreach ($out as $k => $v) {
+                if (is_bool($v)) {
+                    if (in_array($k, $bools, true)) {
+                        $out[$k] = $v ? 'Y' : 'N';
+                    } elseif (str_starts_with($k, 'UF_')) {
+                        $out[$k] = $v ? '1' : '0';
+                    }
+                } elseif (str_starts_with($k, 'UF_')) {
+                    if ($v === null) {
+                        $out[$k] = '';
+                    } elseif ($v === []) {
+                        $out[$k] = false;
+                    }
+                }
             }
         }
 
         return $out;
+    }
+
+    /** Мультиполе v3 [{id, valueTypeId, value, valueType?}] -> легаси [{ID, VALUE_TYPE, VALUE, TYPE_ID}] либо null. */
+    private function convertMultipolyV3ToLegacy($value, string $typeId)
+    {
+        if (!is_array($value) || $value === []) {
+            return null;
+        }
+        $out = [];
+        foreach ($value as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $out[] = [
+                'ID'         => (string) ($row['id'] ?? ''),
+                'VALUE_TYPE' => (string) ($row['valueTypeId'] ?? ''),
+                'VALUE'      => (string) ($row['value'] ?? ''),
+                'TYPE_ID'    => $typeId,
+            ];
+        }
+        return $out;
+    }
+
+    /** Сущность из имени метода: 'crm.contact.get' -> 'crm.contact'. */
+/*
+    private static function v3EntityOf(string $function): string
+    {
+        $dot = strpos($function, '.');
+        return $dot === false ? $function : substr($function, 0, $dot + 1 + (int) strpos(substr($function, $dot + 1), '.') + $dot);
+    }
+*/
+    private static function v3EntityOf(string $function): string
+    {
+        $parts = explode('.', $function);
+        return count($parts) >= 2 ? $parts[0] . '.' . $parts[1] : $function;
     }
 
     /**
@@ -839,7 +1014,10 @@ class Bitrix24API
      * 
      * - start >= 0 -> pagination {limit: 50, page: start/50 + 1};
      *   start = -1 (режим fetchList) удаляется — фильтр по id уже задаёт окно;
-     * - order: оставляется как есть (v3-контракт проверяется отдельно).
+     * - order: ключ через $toV3Name ($v3FieldMapLegacy / toV3Key), значение
+     *   в верхний регистр; легаси-соглашение -1/'-1' -> 'DESC' (в v3 не поддержано);
+     * 
+     * - имена полей: сначала $v3FieldMapLegacy (нерегулярные: BIRTHDATE -> birthdayTime, UTM_* -> utm...), затем toV3Key().
      *
      * @param  string $function Имя метода без ".json"
      * @param  array  $params   Легаси-параметры
@@ -848,6 +1026,13 @@ class Bitrix24API
     public function toLegacyParams(string $function, array $params): array
     {
         $out = [];
+        
+        // Карта нерегулярных имён легаси -> v3 (этап 2, сущность-конфиг)
+        $entity = self::v3EntityOf($function);
+        $legacyMap = self::$v3FieldMapLegacy[$entity] ?? [];
+        $toV3Name = function (string $f) use ($legacyMap): string {
+            return $legacyMap[$f] ?? $this->toV3Key($f);
+        };
 
         // Ключ сущности
         if (array_key_exists('ID', $params)) {
@@ -858,7 +1043,9 @@ class Bitrix24API
 
         // select
         if (isset($params['select']) && is_array($params['select'])) {
-            $out['select'] = array_map([ $this, 'toV3Key' ], $params['select']);
+            $select = array_map($toV3Name, $params['select']);
+            // UTM_* схлопываются в один объект utm — дубли убираем
+            $out['select'] = array_values(array_unique($select));
         } elseif (isset(self::$v3DefaultSelect[$function])) {
             $out['select'] = self::$v3DefaultSelect[$function];
             if (isset(self::$v3SelectExtra[$function])) {
@@ -873,7 +1060,8 @@ class Bitrix24API
                 // Разбираем оператор из начала ключа: >ID, >=ID, <ID, <=ID, !ID, ID
                 if (preg_match('/^(>=|<=|>|<|!|%)?(.+)$/', (string) $legacyKey, $m)) {
                     $op       = $m[1] === '' ? '=' : $m[1];
-                    $field    = $this->toV3Key($m[2]);
+//                    $field    = $this->toV3Key($m[2]);
+                    $field    = $toV3Name($m[2]);
 
                     // v3-валидатор строго типизирован (V3-MIGRATION.md, факт 27):
                     // значения id-подобных фильтров требуют int; легаси-код
@@ -910,7 +1098,8 @@ class Bitrix24API
         if (isset($params['order']) && is_array($params['order'])) {
             $out['order'] = [];
             foreach ($params['order'] as $key => $dir) {
-                $key = $this->toV3Key((string) $key);
+//                $key = $this->toV3Key((string) $key);
+                $key = $toV3Name((string) $key);
                 if ($dir === -1 || $dir === '-1') {
                     $dir = 'DESC';
                 }
