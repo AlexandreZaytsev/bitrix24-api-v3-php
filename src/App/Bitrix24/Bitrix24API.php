@@ -993,14 +993,14 @@ class Bitrix24API
                 continue;
             }
 
-            // 6b) справочные поля (конфиг): объект {id,name,sort} -> код легаси
-            if (in_array($k, $refObject, true) && is_array($value)) {
-                $out[$this->toLegacyKey($k)] = isset($value['id']) ? (string) $value['id'] : null;
+            // 6) нерегулярные переименования (конфиг)
+            if (isset($rename[$k])) {
+                $out[$rename[$k]] = is_int($value) && str_ends_with($k, 'ById') ? (string) $value : $value;
                 continue;
             }
-            
+
             // 6b) справочные поля (конфиг): объект {id,name,sort} -> код легаси
-            if (isset($refObject[$k]) && is_array($value)) {
+            if (in_array($k, $refObject, true) && is_array($value)) {
                 $out[$this->toLegacyKey($k)] = isset($value['id']) ? (string) $value['id'] : null;
                 continue;
             }
