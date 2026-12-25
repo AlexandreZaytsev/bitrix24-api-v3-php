@@ -1255,15 +1255,15 @@ class Bitrix24API
         return strtoupper($snake);
     }
 
-    /**
+       /**
      * Преобразует легаси-параметры запроса к v3-формату (для шлюза)
      *
      * - ключ сущности: ID -> id;
      * - select: UPPER_SNAKE -> camelCase (UF_* без изменений);
-     *   ЯВНЫЙ select фильтруется по перечню field.list (кандидат №2):
-     *   неизвестные v3 поля вычитаются в $v3SelectDropped, пустой
-     *   результат — исключение; select из v3FullSelect() не фильтруется.
-     *   если select не задан у .get/.list — подставляется дефолт из $v3DefaultSelect;
+     *   ЯВНЫЙ select фильтруется по перечню field.list (кандидат №2)
+     *   только для .list; для .get select в легаси не поддерживается —
+     *   подставляется полный перечень (v3FullSelect), как легаси;
+     *   методам записи select не назначается вовсе.
      *
      * - filter: легаси ['>ID' => N] / ['ID' => N] -> v3 [['id', '>', N]] / [['id', '=', N]];
      *   строки из цифр в id-подобных полях (id, *Id; кроме UF_*) -> int (v3 строго типизирован);
@@ -1298,7 +1298,11 @@ class Bitrix24API
         }
 
         // select
-        if (isset($params['select']) && is_array($params['select'])) {
+        // Легаси-контракт (прогон 2026-12-25): .get не принимает select —
+        // легаси всегда отдаёт полный набор полей. Поэтому для .get явный
+        // select игнорируется и подставляется полный перечень, как в легаси.
+        // Фильтрация ЯВНОГО select (кандидат №2) — только для .list.
+        if (isset($params['select']) && is_array($params['select']) && str_ends_with($function, '.list')) {
             $select = array_map($toV3Name, $params['select']);
             // UTM_* схлопываются в один объект utm — дубли убираем
             $select = array_values(array_unique($select));
@@ -1341,20 +1345,25 @@ class Bitrix24API
             }
             $out['select'] = $select;
         } else {
-            // Без select: пересборка полного перечня (легаси-семантика
-            // «без select = все поля»); при недоступности перечня —
-            // фолбэк на ручной дефолт из $v3DefaultSelect
-            try {
-                $full = $this->v3FullSelect($function);
-            } catch (\Throwable $e) {
-                $full = null;
-            }
-            if ($full !== null) {
-                $out['select'] = $full;
-            } elseif (isset(self::$v3DefaultSelect[$function])) {
-                $out['select'] = self::$v3DefaultSelect[$function];
-                if (isset(self::$v3SelectExtra[$function])) {
-                    $out['select'] = array_merge($out['select'], self::$v3SelectExtra[$function]);
+            // Без select ИЛИ .get (select в легаси не поддерживается):
+            // подставляем полный перечень (легаси-семантика «без select =
+            // все поля»); при недоступности перечня — фолбэк на ручной
+            // дефолт. Только для методов чтения (.get/.list): методам
+            // записи select не назначается (иначе после кандидата №1
+            // update получал бы select с полным перечнем — риск 400).
+            if (str_ends_with($function, '.get') || str_ends_with($function, '.list')) {
+                try {
+                    $full = $this->v3FullSelect($function);
+                } catch (\Throwable $e) {
+                    $full = null;
+                }
+                if ($full !== null) {
+                    $out['select'] = $full;
+                } elseif (isset(self::$v3DefaultSelect[$function])) {
+                    $out['select'] = self::$v3DefaultSelect[$function];
+                    if (isset(self::$v3SelectExtra[$function])) {
+                        $out['select'] = array_merge($out['select'], self::$v3SelectExtra[$function]);
+                    }
                 }
             }
         }
