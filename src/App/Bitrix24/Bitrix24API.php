@@ -124,6 +124,7 @@ class Bitrix24API
     protected static $v3Methods = [
         'crm.deal.get',
         'crm.deal.update',
+        'crm.deal.list',
     ];
 
     /**
@@ -884,9 +885,19 @@ class Bitrix24API
             // start = -1 (fetchList) — фильтр по id уже задаёт окно, pagination не нужен
         }
 
-        // order — контракт v3 не подтверждён, пока передаём как есть
-        if (isset($params['order'])) {
-            $out['order'] = $params['order'];
+        // order: легаси ['ID' => 'DESC'] -> v3 ['id' => 'DESC'].
+        // Контракт подтверждён (см. V3-MIGRATION.md): ключ — v3-вид (400 на 'ID'),
+        // значение нечувствительно к регистру ('DESC' и 'desc' равнозначны),
+        // легаси-соглашение -1 = DESC в v3 не поддержано (400) — нормализуем.
+        if (isset($params['order']) && is_array($params['order'])) {
+            $out['order'] = [];
+            foreach ($params['order'] as $key => $dir) {
+                $key = $this->toV3Key((string) $key);
+                if ($dir === -1 || $dir === '-1') {
+                    $dir = 'DESC';
+                }
+                $out['order'][$key] = is_string($dir) ? strtoupper($dir) : $dir;
+            }
         }
 
         // Остальное — UF-поля и прочее — передаём как есть
