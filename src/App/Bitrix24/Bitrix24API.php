@@ -190,10 +190,11 @@ class Bitrix24API
             'sourceId'     => 'SOURCE_ID',
             'hasIm'        => 'HAS_IMOL',
         ],
-        
         'crm.company' => [
             'createdTime' => 'DATE_CREATE',
             'updatedTime' => 'DATE_MODIFY',
+            'createdById' => 'CREATED_BY_ID',
+            'updatedById' => 'MODIFY_BY_ID',
             'hasIm'       => 'HAS_IMOL',
         ],
     ];
@@ -994,9 +995,9 @@ class Bitrix24API
                 continue;
             }
 
-            // 6) нерегулярные переименования (конфиг)
-            if (isset($rename[$k])) {
-                $out[$rename[$k]] = is_int($value) && str_ends_with($k, 'ById') ? (string) $value : $value;
+            // 6b) справочные поля (конфиг): объект {id,name,sort} -> код легаси
+            if (in_array($k, $refObject, true) && is_array($value)) {
+                $out[$this->toLegacyKey($k)] = isset($value['id']) ? (string) $value['id'] : null;
                 continue;
             }
             
