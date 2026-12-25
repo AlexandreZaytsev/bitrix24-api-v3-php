@@ -232,7 +232,7 @@ class Bitrix24API
     /** Стандартные bool-поля легаси Y/N (v3 отдаёт true/false). */
     public static array $v3BoolLegacy = [
         'crm.contact' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'OPENED', 'HAS_IMOL'],
-        'crm.company' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'HAS_IMOL'],
+        'crm.company' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'HAS_IMOL', 'OPENED'],
     ];
 
 /** Списковые UF, где легаси-пустота = false (v3 отдаёт []); заполняется по порталу. */
@@ -241,6 +241,17 @@ class Bitrix24API
         'crm.contact' => ['UF_CRM_1667061803', 'UF_CRM_63A41C6FCB31D'],
         'crm.company' => ['UF_CRM_1667137027'],
     ];
+
+/** Справочные поля: v3-объект {id,name,sort} -> легаси-код (строка). */
+    public static array $v3RefObject = [
+        'crm.company' => ['industry', 'employees'],
+    ];
+
+    /** Числовые поля, легаси-формат которых "0.00" (v3 отдаёт число). */
+    public static array $v3NumberToMoney = [
+        'crm.company' => ['REVENUE'],
+    ];
+
 
     /** Нерегулярные пустоты: v3 null -> легаси '' (легаси отдаёт пустую строку). */
     public static array $v3NullToEmpty = [
@@ -278,6 +289,18 @@ class Bitrix24API
             'UTM_CAMPAIGN'          => 'utm',
             'UTM_CONTENT'           => 'utm',
             'UTM_TERM'              => 'utm',
+        ],
+        'crm.company' => [
+            'DATE_CREATE'             => 'createdTime',
+            'DATE_MODIFY'             => 'updatedTime',
+            'MODIFY_BY_ID'            => 'updatedById',
+            'HAS_IMOL'                => 'hasIm',
+            'UTM_SOURCE'              => 'utm',
+            'UTM_MEDIUM'              => 'utm',
+            'UTM_CAMPAIGN'            => 'utm',
+            'UTM_CONTENT'             => 'utm',
+            'UTM_TERM'                => 'utm',
+            'LAST_COMMUNICATION_TIME' => 'lastCommunication',
         ],
     ];
 
@@ -918,6 +941,11 @@ class Bitrix24API
         $rename     = self::$v3FieldRename[$entity] ?? [];
         $multipoly  = self::$v3Multipoly[$entity] ?? [];
         $userRef    = self::$v3UserRef[$entity] ?? [];
+
+        $refObject  = self::$v3RefObject[$entity] ?? [];
+        $numMoney   = self::$v3NumberToMoney[$entity] ?? [];
+
+
         $out = [];
 
         foreach ($item as $k => $value) {
@@ -971,41 +999,50 @@ class Bitrix24API
                 $out[$rename[$k]] = is_int($value) && str_ends_with($k, 'ById') ? (string) $value : $value;
                 continue;
             }
+            
+            // 6b) справочные поля (конфиг): объект {id,name,sort} -> код легаси
+            if (isset($refObject[$k]) && is_array($value)) {
+                $out[$this->toLegacyKey($k)] = isset($value['id']) ? (string) $value['id'] : null;
+                continue;
+            }
 
             // 7) регулярные ключи
             $out[$this->toLegacyKey($k)] = $value;
         }
 
-            // 8) нормализация значений — только для сущностей с конфигом
-            //    (поведение deal не меняется до сравнительного прогона)
-            if ($hasConfig) {
-                $bools         = self::$v3BoolLegacy[$entity] ?? [];
-                $nullToEmpty   = self::$v3NullToEmpty[$entity] ?? [];
-                $emptyToNull   = self::$v3EmptyToNull[$entity] ?? [];
-                $ufListToFalse = self::$v3UfListToFalse[$entity] ?? [];
-                foreach ($out as $k => $v) {
-                    if (is_bool($v)) {
-                        if (in_array($k, $bools, true)) {
-                            $out[$k] = $v ? 'Y' : 'N';
-                        } elseif (str_starts_with($k, 'UF_')) {
-                            $out[$k] = $v ? '1' : '0';
-                        }
+        // 8) нормализация значений — только для сущностей с конфигом
+        //    (поведение deal не меняется до сравнительного прогона)
+        if ($hasConfig) {
+            $bools         = self::$v3BoolLegacy[$entity] ?? [];
+            $nullToEmpty   = self::$v3NullToEmpty[$entity] ?? [];
+            $emptyToNull   = self::$v3EmptyToNull[$entity] ?? [];
+            $ufListToFalse = self::$v3UfListToFalse[$entity] ?? [];
+            $numMoney      = self::$v3NumberToMoney[$entity] ?? [];
+            foreach ($out as $k => $v) {
+                if (is_bool($v)) {
+                    if (in_array($k, $bools, true)) {
+                        $out[$k] = $v ? 'Y' : 'N';
                     } elseif (str_starts_with($k, 'UF_')) {
-                        if ($v === null) {
-                            $out[$k] = '';
-                        } elseif ($v === []) {
-                            // Пустой списковый UF: легаси обычно отдаёт [] (мульти),
-                            // но у отдельных портальных полей (булев UF) — false
-                            $out[$k] = in_array($k, $ufListToFalse, true) ? false : [];
-                        }
-                    } elseif ($v === null && in_array($k, $nullToEmpty, true)) {
-                        $out[$k] = '';
-                    } elseif ($v === '' && in_array($k, $emptyToNull, true)) {
-                        $out[$k] = null;
+                        $out[$k] = $v ? '1' : '0';
                     }
+                } elseif (str_starts_with($k, 'UF_')) {
+                    if ($v === null) {
+                        $out[$k] = '';
+                    } elseif ($v === []) {
+                        // Пустой списковый UF: легаси обычно отдаёт [] (мульти),
+                        // но у отдельных портальных полей (булев UF) — false
+                        $out[$k] = in_array($k, $ufListToFalse, true) ? false : [];
+                    }
+                } elseif ($v === null && in_array($k, $nullToEmpty, true)) {
+                    $out[$k] = '';
+                } elseif ($v === '' && in_array($k, $emptyToNull, true)) {
+                    $out[$k] = null;
+                } elseif (in_array($k, $numMoney, true) && is_numeric($v)) {
+                    // REVENUE и т. п.: число v3 -> легаси-формат "0.00"
+                    $out[$k] = number_format((float) $v, 2, '.', '');
                 }
             }
-
+        }
 
         return $out;
     }
