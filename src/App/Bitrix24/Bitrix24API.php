@@ -181,7 +181,9 @@ class Bitrix24API
             'birthdayTime' => 'BIRTHDATE',
             'createdTime'  => 'DATE_CREATE',
             'updatedTime'  => 'DATE_MODIFY',
-            'createdById'  => 'CREATED_BY',
+//            'createdById'  => 'CREATED_BY',
+//            'updatedById'  => 'MODIFY_BY_ID',
+            'createdById'  => 'CREATED_BY_ID',
             'updatedById'  => 'MODIFY_BY_ID',
             'sourceId'     => 'SOURCE_ID',
             'hasIm'        => 'HAS_IMOL',
@@ -201,7 +203,8 @@ class Bitrix24API
     /** Объекты-пользователи: v3-имя => легаси-имя (легаси-значение — строка id или null). */
     public static array $v3UserRef = [
         'crm.contact' => [
-            'createdBy'      => 'CREATED_BY',
+//            'createdBy'      => 'CREATED_BY',
+            'createdBy'      => 'CREATED_BY_ID',
             'updatedBy'      => 'MODIFY_BY_ID',
             'lastActivityBy' => 'LAST_ACTIVITY_BY',
         ],
@@ -211,6 +214,22 @@ class Bitrix24API
     public static array $v3BoolLegacy = [
         'crm.contact' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'OPENED', 'HAS_IMOL'],
     ];
+
+/** Списковые UF, где легаси-пустота = false (v3 отдаёт []); заполняется по порталу. */
+    public static array $v3UfListToFalse = [
+        'crm.contact' => ['UF_CRM_1667061803'],
+    ];
+
+    /** Нерегулярные пустоты: v3 null -> легаси '' (легаси отдаёт пустую строку). */
+    public static array $v3NullToEmpty = [
+        'crm.contact' => ['BIRTHDATE'],
+    ];
+
+    /** Нерегулярные пустоты: v3 '' -> легаси null (легаси отдаёт null). */
+    public static array $v3EmptyToNull = [
+        'crm.contact' => ['SOURCE_DESCRIPTION'],
+    ];
+
 
     /** Развёртка объекта utm (сущностно-независимо). */
     public static array $v3UtmMap = [
@@ -903,9 +922,16 @@ class Bitrix24API
                 continue;
             }
 
-            // 4) lastCommunication -> LAST_COMMUNICATION_TIME (конфиг)
+            // 4) lastCommunication -> LAST_COMMUNICATION_TIME (конфиг);
+            //    легаси-формат времени: "24.12.2026 14:03:54"
             if ($k === 'lastCommunication' && is_array($value)) {
-                $out['LAST_COMMUNICATION_TIME'] = $value['communicationTime'] ?? null;
+                $t = $value['communicationTime'] ?? null;
+                if (is_string($t) && $t !== '') {
+                    $dt = \DateTime::createFromFormat(\DateTimeInterface::ATOM, $t);
+                    $out['LAST_COMMUNICATION_TIME'] = $dt ? $dt->format('d.m.Y H:i:s') : $t;
+                } else {
+                    $out['LAST_COMMUNICATION_TIME'] = null;
+                }
                 continue;
             }
 
@@ -928,26 +954,36 @@ class Bitrix24API
             $out[$this->toLegacyKey($k)] = $value;
         }
 
-        // 8) нормализация значений — только для сущностей с конфигом
-        //    (поведение deal не меняется до сравнительного прогона)
-        if ($hasConfig) {
-            $bools = self::$v3BoolLegacy[$entity] ?? [];
-            foreach ($out as $k => $v) {
-                if (is_bool($v)) {
-                    if (in_array($k, $bools, true)) {
-                        $out[$k] = $v ? 'Y' : 'N';
+            // 8) нормализация значений — только для сущностей с конфигом
+            //    (поведение deal не меняется до сравнительного прогона)
+            if ($hasConfig) {
+                $bools         = self::$v3BoolLegacy[$entity] ?? [];
+                $nullToEmpty   = self::$v3NullToEmpty[$entity] ?? [];
+                $emptyToNull   = self::$v3EmptyToNull[$entity] ?? [];
+                $ufListToFalse = self::$v3UfListToFalse[$entity] ?? [];
+                foreach ($out as $k => $v) {
+                    if (is_bool($v)) {
+                        if (in_array($k, $bools, true)) {
+                            $out[$k] = $v ? 'Y' : 'N';
+                        } elseif (str_starts_with($k, 'UF_')) {
+                            $out[$k] = $v ? '1' : '0';
+                        }
                     } elseif (str_starts_with($k, 'UF_')) {
-                        $out[$k] = $v ? '1' : '0';
-                    }
-                } elseif (str_starts_with($k, 'UF_')) {
-                    if ($v === null) {
+                        if ($v === null) {
+                            $out[$k] = '';
+                        } elseif ($v === []) {
+                            // Пустой списковый UF: легаси обычно отдаёт [] (мульти),
+                            // но у отдельных портальных полей (булев UF) — false
+                            $out[$k] = in_array($k, $ufListToFalse, true) ? false : [];
+                        }
+                    } elseif ($v === null && in_array($k, $nullToEmpty, true)) {
                         $out[$k] = '';
-                    } elseif ($v === []) {
-                        $out[$k] = false;
+                    } elseif ($v === '' && in_array($k, $emptyToNull, true)) {
+                        $out[$k] = null;
                     }
                 }
             }
-        }
+
 
         return $out;
     }
