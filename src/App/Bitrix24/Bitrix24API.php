@@ -159,6 +159,16 @@ class Bitrix24API
     public static $v3SelectExtra = [];
 
     /**
+     * Слот money-полей конкретного портала (UF_CRM_...), которые v3
+     * принимает только структурой MoneyDto. Заполняется в боевом проекте:
+     *   Bitrix24API::$v3MoneyWriteFields = ['UF_CRM_1669274926', ...];
+     * Пустая строка или null для этих полей конвертируются в null (очистка).
+     *
+     * @var array
+     */
+    public static $v3MoneyWriteFields = [];
+
+        /**
      * Проверяет, подтверждён ли метод в REST 3.0
      *
      * @param  string $function Имя метода
@@ -414,30 +424,48 @@ class Bitrix24API
         return $value;
     }
 
-        /**
+    /**
      * Конвертация полей записи (fields) для v3:
      *  - ключи через toV3Key() (TITLE -> title, COMPANY_ID -> companyId, UF_* не трогаются);
-     *  - строка денег легаси "сумма|валюта" -> структура v3 {"sum": N, "currencyId": "..."};
-     *  - числовые поля конвертируются из строки в float (v3-валидатор строг:
-     *    "В поле `opportunity` требуется тип данных `float`").
+     *  - числовые поля (v3NumericWriteFields()): пустая строка -> 0.0 (семантика легаси:
+     *    легаси OPPORTUNITY="" зануляет), строка числа -> float (v3-валидатор строг);
+     *  - money-поля портала ($v3MoneyWriteFields): пустая строка и null -> null
+     *    (очистка в v3 выполняется null, пустая строка v3 отвергает с 400);
+     *  - строка денег легаси "сумма|валюта" -> структура v3 {"sum": N, "currencyId": "..."}.
      * Даты не трогаются — формы подтверждены идентичными (факт 7).
      * Прочие значения идут как есть.
      */
     private function convertFieldsV3(array $fields): array
     {
-        // Стандартные поля, которые v3 принимает только числом
-
+        $numericFields = $this->v3NumericWriteFields();
 
         $out = [];
         foreach ($fields as $key => $value) {
             $key = $this->toV3Key((string) $key);
 
+            // 1) числовые поля: пустая строка -> 0.0 (легаси-семантика зануления:
+            //    живой тест — легаси OPPORTUNITY="" даёт в поле 0.00)
+            if ($value === '' && in_array($key, $numericFields, true)) {
+                $out[$key] = 0.0;
+                continue;
+            }
+
+            // 2) money-поля портала: пустая строка и null -> null (v3-очистка:
+            //    живой тест — UF-поле = null принято, поле опустело)
+            if (in_array($key, self::$v3MoneyWriteFields, true) && ($value === '' || $value === null)) {
+                $out[$key] = null;
+                continue;
+            }
+
+            // 3) строка денег легаси "сумма|валюта" -> структура v3 {"sum": N, "currencyId": "..."}
             if (is_string($value) && preg_match('/^(\d+(?:\.\d+)?)\|([A-Z]{3})$/', $value, $m)) {
                 $out[$key] = ['sum' => (float) $m[1], 'currencyId' => $m[2]];
                 continue;
             }
 
-            if (is_string($value) && $value !== '' && in_array($key, $this->v3NumericWriteFields(), true)) {
+            // 4) числовые поля: строка -> float (v3-валидатор строг:
+            //    "В поле `opportunity` требуется тип данных `float`")
+            if (is_string($value) && in_array($key, $numericFields, true)) {
                 $out[$key] = (float) $value;
                 continue;
             }
