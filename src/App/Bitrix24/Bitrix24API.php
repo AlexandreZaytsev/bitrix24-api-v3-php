@@ -130,6 +130,8 @@ class Bitrix24API
         'crm.deal.list',
         'crm.contact.get',
         'crm.contact.list',
+        'crm.company.get',
+        'crm.company.list',
     ];
 
     /**
@@ -152,6 +154,12 @@ class Bitrix24API
         'crm.deal.list' => [
             'id', 'title', 'opportunity', 'currencyId',
             'stageId', 'categoryId', 'contactId', 'companyId',
+        ],
+        'crm.company.get' => [
+            'id', 'title', 'companyId', 'contactId', 'industryId',
+        ],
+        'crm.company.list' => [
+            'id', 'title', 'companyId', 'contactId', 'industryId',
         ],
     ];
 
