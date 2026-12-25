@@ -166,12 +166,25 @@ class Bitrix24API
     /**
      * Слот расширения дефолтного select: UF-поля конкретного портала.
      * Заполняется в боевом проекте, например:
-     *   Bitrix24API::$v3SelectExtra['crm.deal.get'] = ['UF_CRM_1668666965'];
+     *   Bitrix24API::$
+     * ['crm.deal.get'] = ['UF_CRM_1668666965'];
      * Значения добавляются к $v3DefaultSelect в toLegacyParams().
      *
      * @var array
      */
     public static $v3SelectExtra = [];
+
+    /** Кэш перечней полей v3 по сущностям (в пределах процесса). */
+    protected static array $v3FieldCache = [];
+
+    /**
+     * Поля из перечня v3, которые get/list-DTO отвергает (заполняется
+     * по прогонам сравнения). Вычитаются из пересобранного select.
+     * @var array
+     */
+    public static array $v3SelectExclude = [
+        'crm.contact' => ['UF_CRM_1670322710'],
+    ];    
 
     /**
      * Слот money-полей конкретного портала (UF_CRM_...), которые v3
@@ -321,6 +334,33 @@ class Bitrix24API
     {
         return in_array($function, self::$v3Methods, true);
     }
+    
+    /**
+     * Полный select для сущности из crm.*.field.list (v3) —
+     * эмуляция легаси-семантики «без select = все поля».
+     * Перечень кэшируется; из него вычитаются поля $v3SelectExclude.
+     * @return string[]|null null — перечень недоступен (фолбэк на дефолт)
+     */
+    protected function v3FullSelect(string $function): ?array
+    {
+        $entity = self::v3EntityOf($function);
+        if (!isset(self::$v3FieldCache[$entity])) {
+            $parts   = explode('.', $entity);
+            $fr      = $this->requestV3($parts[0] . '.' . $parts[1] . '.field.list', []);
+            $names   = [];
+            foreach (($fr['items'] ?? []) as $k => $v) {
+                $names[] = is_string($k) ? $k : (string) ($v['name'] ?? '');
+            }
+            $names = array_values(array_filter($names));
+            $names = array_values(array_diff(
+                $names,
+                self::$v3SelectExclude[$entity] ?? []
+            ));
+            self::$v3FieldCache[$entity] = $names;
+        }
+        return self::$v3FieldCache[$entity];
+    }
+
 
     /**
      * Конструктор
@@ -1144,6 +1184,7 @@ class Bitrix24API
         }
 
         // select
+        /*
         if (isset($params['select']) && is_array($params['select'])) {
             $select = array_map($toV3Name, $params['select']);
             // UTM_* схлопываются в один объект utm — дубли убираем
@@ -1152,6 +1193,29 @@ class Bitrix24API
             $out['select'] = self::$v3DefaultSelect[$function];
             if (isset(self::$v3SelectExtra[$function])) {
                 $out['select'] = array_merge($out['select'], self::$v3SelectExtra[$function]);
+            }
+        }
+        */
+        if (isset($params['select']) && is_array($params['select'])) {
+            $select = array_map($toV3Name, $params['select']);
+            // UTM_* схлопываются в один объект utm — дубли убираем
+            $out['select'] = array_values(array_unique($select));
+        } else {
+            // Без select: пересборка полного перечня (легаси-семантика
+            // «без select = все поля»); при недоступности перечня —
+            // фолбэк на ручной дефолт из $v3DefaultSelect
+            try {
+                $full = $this->v3FullSelect($function);
+            } catch (\Throwable $e) {
+                $full = null;
+            }
+            if ($full !== null) {
+                $out['select'] = $full;
+            } elseif (isset(self::$v3DefaultSelect[$function])) {
+                $out['select'] = self::$v3DefaultSelect[$function];
+                if (isset(self::$v3SelectExtra[$function])) {
+                    $out['select'] = array_merge($out['select'], self::$v3SelectExtra[$function]);
+                }
             }
         }
 
