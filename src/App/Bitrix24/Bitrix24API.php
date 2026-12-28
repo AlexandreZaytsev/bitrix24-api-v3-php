@@ -132,6 +132,7 @@ class Bitrix24API
         'crm.contact.list',
         'crm.company.get',
         'crm.company.list',
+        'crm.lead.get',
     ];
 
     /**
