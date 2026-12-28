@@ -123,10 +123,20 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 | `dbc31f3` | Сущность-конфиг crm.deal (rename, мультиполя, юзеры, bool, money) | deal: 78 -> 3 расхождений |
 | `92a4c67` | Нормализация IS_NEW (пустота -> N), date-only -> ISO (BEGINDATE/CLOSEDATE) | get без select: 0 расхождений на deal/contact/company; кандидат №1 закрыт |
 | `2be2bca` | Слот: IS_NEW добавлен в $v3BoolLegacy['crm.deal'] | пустота IS_NEW заработала (N); сообщение продублировано ошибочно |
-| `1f379cb` | Кандидат №2: фильтрация явного select (.list) по перечню field.list, слот $v3SelectDropped; .get — игнор select и полный перечень (легаси-паритет); guard: методам записи select не назначается. Тест test_v3_selectfilter.php: 3 секции OK |
+| `1f379cb` | Кандидат №2: фильтрация явного select (.list) по перечню field.list, слот $v3SelectDropped; .get — игнор select и полный перечень (легаси-паритет); guard: методам записи select не назначается | Тест test_v3_selectfilter.php: 3 секции OK |
 | `a88086a` → `f5d1b21` | Этап 4: сущность-конфиг crm.lead (rename, bool, money, мультиполя, userRef, развёртка address, exclude), реестр crm.lead.get/list. Сравнение: 0 расхождений, missing 3 контрактных (DATE_CLOSED, ADDRESS_COUNTRY_CODE, ADDRESS_LOC_ADDR_ID), list 50/50 |
 | `f61d492` | V3-MIGRATION.md: факт 49 — строковые UF принимают '' и null в v3 без 400, семантика совпадает с легаси (вопрос 3 решён для строковых UF) | док синхронизирован (v3.2.1) |
 | `b81ce1a` | Факты 50–51 (код + док): запись и очистка привязки контактов — convertFieldsV3() принимает сущность; CONTACT_ID → contactsId [int] на сделке (contactId v3-readonly), contactId int на прочих; строки из цифр → int на скаляре и в элементах массива; пустота CONTACT_ID (''/null) → contactsId: [] (null отвергается 400, как у money) | пробники test_v3_write_id_probe2 / test_v3_clear_contact_probe зелёные; факт 50 подтверждён в бою, вопрос 9 закрыт (факт 51); этап записи через шлюз закрыт; док — v3.2.2 |
+| `6c0fe44` | Фикс записи/очистки привязки контактов (факты 50–51): CONTACT_ID -> contactsId [int] на сделке, contactId int на прочих; пустота CONTACT_ID -> contactsId: [] | пробники A–G зелёные |
+| `2c2fe26` | Код фактов 50–51 в ветке (коммит записи и очистки привязки) | подтверждён пробником C |
+| `bbca7b8` | WORKFLOW: итоги этапа записи (факты 50–51), уроки UTF-8 и path-репозитория | регламент синхронизирован |
+| `29f79e5` | Контракт записи: BEGINDATE -> beginTime (date-only), CLOSEDATE -> closeTime, bool 'Y'/'N' -> true/false, энум '' -> null ($v3WriteFieldRename, $v3EnumNullOnEmpty, $v3FieldMapLegacy) | пробники D1–D3, B1–B2, G1–G4 — все PASS; факты 52–56 |
+| `dd2920d` | V3-MIGRATION.md: факты 52–56 (запись: beginTime rename, bool Y/N, энум null-очистка); открытые вопросы | док синхронизирован |
+| `dca7267` | V3-MIGRATION.md: слоты записи, шапка 29f79e5 (полная перезапись документа) | док синхронизирован (v3.2.3) |
+| `d131311` | V3-MIGRATION.md: подтверждение CLOSEDATE -> closeTime (пробы C1/C2), закрыт вопрос №1 | док синхронизирован |
+| `99333c1` | Пустота bool на записи: ветка 0а ослабила условие, '' -> null (факт 57) | пробник B3/B4: '' -> 400, null — очистка; шлюзовая проверка PASS |
+| `bdb613c` | Docs: замена плейсхолдера <хэш> на 99333c1 в истории фиксов | док синхронизирован |
+| `5153a10` | Факт 53 финал: очистка даты — контракт-потеря (пробы M, P1–P5) | спринт контракта записи закрыт |
 
 ## Откат
 
@@ -139,3 +149,25 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 
 - `composer self-update` — держать composer свежим.
 - Метод `rest.documentation.openapi` — справочник методов REST 3.0.
+
+## Спринт «Контракт записи через шлюз v3» — закрыт (2026-12-28)
+
+Коммиты: 29f79e5 (даты/bool/энум), 99333c1 (пустота bool),
+5153a10 (факт 53 финал). Факты: 52–57.
+
+Подтверждено живыми пробниками (все — с восстановлением и finally):
+- Даты записи: BEGINDATE -> beginTime, CLOSEDATE -> closeTime
+  (rename + date-only; пробы D1–D3, G1/G4, C1/C2).
+- Bool записи: 'Y'/'N' -> true/false (G2); пустота: '' -> 400,
+  null -> очистка (B3/B4 — различение снято после принудительного true).
+- Энум записи: '' -> null (G3).
+- Контракт-потери (финализированы, не «баги»):
+  очистка даты через v3 невозможна (P1–P5: null, '0000-00-00',
+  params.clearFields — все 400; метаданные поля при этом editable: true,
+  required: null — ограничение в DTO-валидации);
+  молчаливое игнорирование пустоты TITLE (факт 56).
+- Обходной маркер: beginTime = '1970-01-01' — валидная дата,
+  НЕ эквивалент очистки; обработчикам со стиранием даты остаться
+  на useV3 = false.
+
+Состояние портала после всех прогонов: исходное, восстановления зелёные.

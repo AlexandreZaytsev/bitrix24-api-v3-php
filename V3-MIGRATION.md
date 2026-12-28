@@ -849,7 +849,7 @@ get 62288: расхождений 0, missing 3 (контрактные, факт
   ослабила условие (is_string не пускал null/'' в ветку), '' -> null
   по образцу энум-слота. Пробник: test_v3_bool_empty_probe
   (B3 — '' 400; B4 — null очищает после принудительного true).
-  - <хэш> — факт 53 финал: пробник test_v3_date_clear_probe (M, P1–P5):
+  - 5153a10 — факт 53 финал: пробник test_v3_date_clear_probe (M, P1–P5):
   null на beginTime/closeTime и '0000-00-00' отвергнуты,
   params.clearFields не работает, маркер 1970-01-01 принят (не очистка).
   Метаданные поля: editable true, required null — ограничение в
