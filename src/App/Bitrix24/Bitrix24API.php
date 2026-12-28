@@ -229,6 +229,7 @@ class Bitrix24API
             'createdById' => 'CREATED_BY_ID',
             'updatedById' => 'MODIFY_BY_ID',
             'hasIm'       => 'HAS_IMOL',
+            'typeId' => 'COMPANY_TYPE',   // факт 74: чтение typeId -> COMPANY_TYPE
         ],
         'crm.deal' => [
             'createdTime' => 'DATE_CREATE',
@@ -354,6 +355,7 @@ class Bitrix24API
     public static array $v3WriteFieldRename = [
         'crm.deal' => ['BEGINDATE' => 'beginTime', 'CLOSEDATE' => 'closeTime'],
         'crm.lead' => ['STATUS_ID' => 'stageId'],   // обратный ход факта 47 (чтение stageId -> STATUS_ID)
+        'crm.company' => ['COMPANY_TYPE' => 'typeId'],   // факт 74: легаси COMPANY_TYPE <-> v3 typeId
     ];
 
     /** Запись: энум-поля, где легаси-очистка '' -> v3 null (проба F2:
