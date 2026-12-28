@@ -787,9 +787,21 @@ class Bitrix24API
      * Даты не трогаются — формы подтверждены идентичными (факт 7).
      * Прочие значения идут как есть.
      */
-    private function convertFieldsV3(array $fields): array
+    
+    /**
+     * Конвертирует легаси-fields в v3-вид (этап 4).
+     * $entity — имя сущности из self::v3EntityOf($function): нужно для
+     * сущность-зависимых имён полей (факт 50: у сделки контакт — contactsId).
+     */
+    private function convertFieldsV3(array $fields, string $entity): array
     {
         $numericFields = $this->v3NumericWriteFields();
+
+        // Строгость элементов массива (проба G): строка из цифр -> int
+        $toIntList = static fn (array $items): array => array_map(
+            static fn ($v) => (is_string($v) && ctype_digit($v)) ? (int) $v : $v,
+            $items
+        );
 
         $out = [];
         foreach ($fields as $key => $value) {
@@ -822,7 +834,55 @@ class Bitrix24API
                 continue;
             }
 
+            // 5) id-подобные поля записи (факт 50, пробники B–G, 2026-12-28):
+            //    v3 требует строгий int и сущность-зависимые имена;
+            //    легаси-код передаёт ID строками.
+            if (!str_starts_with($key, 'UF_')) {
+                // 5.1) контакты: CONTACT_ID -> contactId / contactsId
+                if ($key === 'contactId' || $key === 'contactIds') {
+                    //if ($entity === 'deal') {
+                    if ($entity === 'crm.deal') {
+
+                        // Сделка: contactId readonly («не доступно к заполнению»),
+                        // привязка — contactsId: array<int> (field.list:
+                        // type array, elementType int, editable true).
+                        // Очистка привязки (факт 51, пробник
+                        // test_v3_clear_contact_probe, 2026-12-28):
+                        // каноническая форма — contactsId: [] (принято, обе
+                        // стороны читают пустоту); null отвергается 400
+                        // «требуется тип данных array», как у money-полей.
+                        // Легаси-семантика CONTACT_ID = '' (отвязать контакт)
+                        // разворачивается в пустой массив.
+                        if ($value === '' || $value === null) {
+                            $out['contactsId'] = [];
+                            continue;
+                        }
+                        $items = ($key === 'contactIds' && is_array($value)) ? $value : [$value];
+                        $out['contactsId'] = $toIntList($items);
+                        continue;
+                    }
+                    // Лид и прочие: контакт — одиночное поле contactId: int
+                    // (строгость типа подтверждена пробой B; заполняемость
+                    // поля на конкретных сущностях — по мере прогонов).
+                    if (is_string($value) && ctype_digit($value)) {
+                        $out[$key] = (int) $value;
+                        continue;
+                    }
+                    if ($key === 'contactIds' && is_array($value)) {
+                        $out[$key] = $toIntList($value);
+                        continue;
+                    }
+                }
+                // 5.2) COMPANY_ID -> companyId: int (editable: true на сделке,
+                //      подтверждено field.list 2026-12-28)
+                if ($key === 'companyId' && is_string($value) && ctype_digit($value)) {
+                    $out[$key] = (int) $value;
+                    continue;
+                }
+            }
+
             $out[$key] = $value;
+
         }
         return $out;
     }
@@ -1511,8 +1571,9 @@ class Bitrix24API
         }
 
         if (isset($params['fields']) && is_array($params['fields'])) {
-            $out['fields'] = $this->convertFieldsV3($params['fields']);
+            $out['fields'] = $this->convertFieldsV3($params['fields'], $entity);
         }
+
 
         return $out;
     }
