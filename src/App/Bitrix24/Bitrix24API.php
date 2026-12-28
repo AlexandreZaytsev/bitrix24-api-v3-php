@@ -235,6 +235,7 @@ class Bitrix24API
          'crm.lead' => [
             'birthdayTime' => 'BIRTHDATE',
             'stageId'      => 'STATUS_ID',      // лид: единые имена stage, statusId в v3 нет
+            'stageSemanticId' => 'STATUS_SEMANTIC_ID', // легаси-имя STATUS_*, не STAGE_*
             'createdTime'  => 'DATE_CREATE',
             'updatedTime'  => 'DATE_MODIFY',
             'createdById'  => 'CREATED_BY_ID',  // is_int -> строка (ветка 6)
