@@ -33,6 +33,9 @@
  * v3.1.0 (25.12.2026) Этап 2: сущность-конфиг (crm.contact): карта нерегулярных
  *                     имён, мультиполя, объекты-пользователи/utm/lastCommunication,
  *                     нормализация bool/пустот UF; int-нормализация id-фильтров. 
+ * v3.1.1 (28.12.2026) Запись через шлюз: BEGINDATE -> beginTime (date-only),
+ *                     bool Y/N -> true/false, энум '' -> null (SOURCE_ID);
+ *                     факты 52-56.
 */
 
 declare(strict_types=1);
@@ -341,6 +344,21 @@ class Bitrix24API
         'crm.deal' => ['BEGINDATE', 'CLOSEDATE'],
     ];    
 
+ /** Запись: нерегулярные имена легаси -> v3 (поля, ломающиеся в toV3Key).
+     *  BEGINDATE -> beginTime подтверждено пробником test_v3_begintime_probe
+     *  (2026-12-28, D1). CLOSEDATE -> closeTime — по аналогии чтения,
+     *  перед боем промерить отдельным пробником. */
+    public static array $v3WriteFieldRename = [
+        'crm.deal' => ['BEGINDATE' => 'beginTime', 'CLOSEDATE' => 'closeTime'],
+    ];
+
+    /** Запись: энум-поля, где легаси-очистка '' -> v3 null (проба F2:
+     *  SOURCE_ID = null принята и очистила поле; '' отвергается валидатором
+     *  энума с 400). Пополняется по мере прогонов. */
+    public static array $v3EnumNullOnEmpty = [
+        'crm.deal' => ['SOURCE_ID'],
+    ];    
+
     /** Нерегулярные пустоты: v3 null -> легаси '' (легаси отдаёт пустую строку). */
     public static array $v3NullToEmpty = [
         'crm.contact' => ['BIRTHDATE'],
@@ -405,6 +423,10 @@ class Bitrix24API
             'UTM_CONTENT'             => 'utm',
             'UTM_TERM'                => 'utm',
             'LAST_COMMUNICATION_TIME' => 'lastCommunication',
+        ],
+        'crm.deal' => [
+            'BEGINDATE' => 'beginTime',  // факты 1, 52: имя в v3 — beginTime
+            'CLOSEDATE' => 'closeTime',  // предположение — промерить
         ],
         'crm.lead' => [
             'BIRTHDATE'      => 'birthdayTime',
@@ -784,7 +806,9 @@ class Bitrix24API
      *  - money-поля портала ($v3MoneyWriteFields): пустая строка и null -> null
      *    (очистка в v3 выполняется null, пустая строка v3 отвергает с 400);
      *  - строка денег легаси "сумма|валюта" -> структура v3 {"sum": N, "currencyId": "..."}.
-     * Даты не трогаются — формы подтверждены идентичными (факт 7).
+     * Даты (BEGINDATE/CLOSEDATE): rename записи (факт 52) + легаси-момент ISO ->
+     *  date-only. Пустота даты не конвертируется — очистки через v3 нет (факт 53).
+     *  Bool-поля Y/N -> true/false (факт 54). Энум '' -> null (факт 55).
      * Прочие значения идут как есть.
      */
     
@@ -802,10 +826,59 @@ class Bitrix24API
             static fn ($v) => (is_string($v) && ctype_digit($v)) ? (int) $v : $v,
             $items
         );
-
+/*
         $out = [];
         foreach ($fields as $key => $value) {
             $key = $this->toV3Key((string) $key);
+*/
+
+        $writeRename = self::$v3WriteFieldRename[$entity] ?? [];
+        $enumNull    = self::$v3EnumNullOnEmpty[$entity] ?? [];
+        $boolLegacy  = self::$v3BoolLegacy[$entity] ?? [];
+
+        $out = [];
+        foreach ($fields as $key => $value) {
+            $legacyKey = strtoupper((string) $key);
+
+            // 0) нерегулярные имена записи (факт 52): BEGINDATE -> beginTime.
+            //    toV3Key дал бы 'begindate' — v3-DTO это имя не знает
+            //    («Неизвестное поле `begindate` для сущности `EntityTypeDealDto`»)
+            if (isset($writeRename[$legacyKey])) {
+                $key = $writeRename[$legacyKey];
+            } else {
+                $key = $this->toV3Key((string) $key);
+            }
+
+            // 0a) bool-поля Y/N: строка -> true/false (v3-валидатор строг:
+            //     «В поле `isManualOpportunity` требуется тип данных boolean»).
+            //     Пустота '' идёт как есть — легаси-семантика пустоты на
+            //     bool-полях не промерена (открытый вопрос)
+            if (is_string($value) && in_array($legacyKey, $boolLegacy, true)
+                && ($value === 'Y' || $value === 'N')) {
+                $out[$key] = ($value === 'Y');
+                continue;
+            }
+
+            // 0b) энум-поля: легаси-очистка '' -> v3 null (факт 55, проба F2:
+            //     SOURCE_ID = null принята и очистила; '' даёт 400)
+            if ($value === '' && in_array($legacyKey, $enumNull, true)) {
+                $out[$key] = null;
+                continue;
+            }
+
+            // 0c) даты записи (факт 52): легаси-момент ISO-8601 -> date-only
+            //     YYYY-MM-DD (beginTime принимает date-only — проба D1).
+            //     Пустота (''/null) идёт как есть и даёт 400: путь очистки
+            //     даты через v3 не найден (факт 53, открытый вопрос)
+            if (isset($writeRename[$legacyKey]) && ($value === null || $value === '')) {
+                $out[$key] = $value;
+                continue;
+            }
+            if (isset($writeRename[$legacyKey]) && is_string($value)) {
+                $dt = \DateTime::createFromFormat(\DateTimeInterface::ATOM, $value);
+                $out[$key] = ($dt !== false) ? $dt->format('Y-m-d') : $value;
+                continue;
+            }
 
             // 1) числовые поля: пустая строка -> 0.0 (легаси-семантика зануления:
             //    живой тест — легаси OPPORTUNITY="" даёт в поле 0.00)
