@@ -128,15 +128,18 @@ class Bitrix24API
      * @var array
      */
     protected static $v3Methods = [
-        'crm.deal.get',
-        'crm.deal.update',
-        'crm.deal.list',
-        'crm.contact.get',
-        'crm.contact.list',
-        'crm.company.get',
-        'crm.company.list',
-        'crm.lead.get',
-        'crm.lead.list',
+      'crm.deal.get',
+      'crm.deal.update',
+      'crm.deal.list',
+      'crm.contact.get',
+      'crm.contact.list',
+      'crm.contact.update',
+      'crm.company.get',
+      'crm.company.list',
+      'crm.company.update',
+      'crm.lead.get',
+      'crm.lead.list',
+      'crm.lead.update',
     ];
 
     /**
@@ -350,6 +353,7 @@ class Bitrix24API
      *  перед боем промерить отдельным пробником. */
     public static array $v3WriteFieldRename = [
         'crm.deal' => ['BEGINDATE' => 'beginTime', 'CLOSEDATE' => 'closeTime'],
+        'crm.lead' => ['STATUS_ID' => 'stageId'],   // обратный ход факта 47 (чтение stageId -> STATUS_ID)
     ];
 
     /** Запись: энум-поля, где легаси-очистка '' -> v3 null (проба F2:
