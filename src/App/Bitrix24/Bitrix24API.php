@@ -326,7 +326,8 @@ class Bitrix24API
     public static array $v3UfListToFalse = [
 //        'crm.contact' => ['UF_CRM_1667061803'],
         'crm.contact' => ['UF_CRM_1667061803', 'UF_CRM_63A41C6FCB31D'],
-        'crm.company' => ['UF_CRM_1667137027'],
+//        'crm.company' => ['UF_CRM_1667137027'],
+        'crm.company' => ['UF_CRM_1667137027', 'UF_CRM_63A41C701E76C'], // легаси false, v3 []
         'crm.lead' => ['UF_CRM_1670314278856'], // легаси false, v3 []
     ];
 
