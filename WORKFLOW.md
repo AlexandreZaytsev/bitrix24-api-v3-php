@@ -114,7 +114,7 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 | `92a4c67` | Нормализация IS_NEW (пустота -> N), date-only -> ISO (BEGINDATE/CLOSEDATE) | get без select: 0 расхождений на deal/contact/company; кандидат №1 закрыт |
 | `2be2bca` | Слот: IS_NEW добавлен в $v3BoolLegacy['crm.deal'] | пустота IS_NEW заработала (N); сообщение продублировано ошибочно |
 | `1f379cb` | Кандидат №2: фильтрация явного select (.list) по перечню field.list, слот $v3SelectDropped; .get — игнор select и полный перечень (легаси-паритет); guard: методам записи select не назначается. Тест test_v3_selectfilter.php: 3 секции OK |
-
+| `a88086a` → `f5d1b21` | Этап 4: сущность-конфиг crm.lead (rename, bool, money, мультиполя, userRef, развёртка address, exclude), реестр crm.lead.get/list. Сравнение: 0 расхождений, missing 3 контрактных (DATE_CLOSED, ADDRESS_COUNTRY_CODE, ADDRESS_LOC_ADDR_ID), list 50/50 |
 
 ## Откат
 
