@@ -184,6 +184,7 @@ class Bitrix24API
      */
     public static array $v3SelectExclude = [
         'crm.contact' => ['UF_CRM_1670322710'],
+        'crm.lead'    => ['trackingTrace', 'closed', 'taxValue'], // get-DTO отвергает (проба 2026-12-28)
     ];    
 
     /** Поля явного select, вычтенные фильтром по перечню (кандидат №2):
@@ -230,6 +231,22 @@ class Bitrix24API
             'closeTime'   => 'CLOSEDATE',
             'myCompanyId' => 'MYCOMPANY_ID',
         ],
+         'crm.lead' => [
+            'birthdayTime' => 'BIRTHDATE',
+            'stageId'      => 'STATUS_ID',      // лид: единые имена stage, statusId в v3 нет
+            'createdTime'  => 'DATE_CREATE',
+            'updatedTime'  => 'DATE_MODIFY',
+            'createdById'  => 'CREATED_BY_ID',  // is_int -> строка (ветка 6)
+            'updatedById'  => 'MODIFY_BY_ID',
+            'movedById'    => 'MOVED_BY_ID',
+            'assignedById' => 'ASSIGNED_BY_ID',
+            'isManualOpportunity' => 'IS_MANUAL_OPPORTUNITY',
+            'isReturnCustomer'    => 'IS_RETURN_CUSTOMER',
+            'contactsId'               => 'CONTACT_IDS',          // не CONTACTS_ID — обычный toUpper мимо
+            'relatedSmartProcess187Id' => 'PARENT_ID_187',        // смарт-связь у лида жива
+            'hasIm'       => 'HAS_IMOL',       // v3 hasIm, легаси HAS_IMOL
+            'honorific'   => 'HONORIFIC',      // не honorificId (двойник, уходит в HONORIFIC_ID extra)
+        ],
     ];
 
     /** Мультиполя: v3-имя => [легаси-имя, TYPE_ID]. */
@@ -247,6 +264,12 @@ class Bitrix24API
             'im'    => ['IM',    'IM'],
         ],
         'crm.deal' => [
+            'phone' => ['PHONE', 'PHONE'],
+            'email' => ['EMAIL', 'EMAIL'],
+            'web'   => ['WEB',   'WEB'],
+            'im'    => ['IM',    'IM'],
+        ],
+        'crm.lead' => [
             'phone' => ['PHONE', 'PHONE'],
             'email' => ['EMAIL', 'EMAIL'],
             'web'   => ['WEB',   'WEB'],
@@ -271,7 +294,14 @@ class Bitrix24API
             'createdBy'      => 'CREATED_BY_ID',
             'updatedBy'      => 'MODIFY_BY_ID',
             'lastActivityBy' => 'LAST_ACTIVITY_BY',
-        ],        
+        ], 
+         'crm.lead' => [
+            'createdBy'      => 'CREATED_BY_ID',
+            'updatedBy'      => 'MODIFY_BY_ID',
+            'assignedBy'     => 'ASSIGNED_BY_ID',
+            'movedBy'        => 'MOVED_BY_ID',
+            'lastActivityBy' => 'LAST_ACTIVITY_BY',
+        ],       
     ];
 
     /** Стандартные bool-поля легаси Y/N (v3 отдаёт true/false). */
@@ -279,6 +309,7 @@ class Bitrix24API
         'crm.contact' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'OPENED', 'HAS_IMOL'],
         'crm.company' => ['EXPORT', 'HAS_PHONE', 'HAS_EMAIL', 'HAS_IMOL', 'OPENED'],
         'crm.deal' => ['OPENED', 'CLOSED', 'IS_MANUAL_OPPORTUNITY', 'IS_NEW', 'IS_REPEATED_APPROACH', 'IS_RETURN_CUSTOMER'],
+        'crm.lead' => ['OPENED', 'IS_MANUAL_OPPORTUNITY', 'IS_RETURN_CUSTOMER', 'HAS_PHONE', 'HAS_EMAIL', 'HAS_IMOL'],
     ];
 
 /** Списковые UF, где легаси-пустота = false (v3 отдаёт []); заполняется по порталу. */
@@ -286,6 +317,7 @@ class Bitrix24API
 //        'crm.contact' => ['UF_CRM_1667061803'],
         'crm.contact' => ['UF_CRM_1667061803', 'UF_CRM_63A41C6FCB31D'],
         'crm.company' => ['UF_CRM_1667137027'],
+        'crm.lead' => ['UF_CRM_1670314278856'], // легаси false, v3 []
     ];
 
 /** Справочные поля: v3-объект {id,name,sort} -> легаси-код (строка). */
@@ -297,6 +329,7 @@ class Bitrix24API
     public static array $v3NumberToMoney = [
         'crm.company' => ['REVENUE'],
         'crm.deal' => ['OPPORTUNITY', 'TAX_VALUE'],
+        'crm.lead' => ['OPPORTUNITY'], // taxValue get-DTO отвергает — в чтение не попадает
     ];
 
 /** v3 date-only ("YYYY-MM-DD") -> легаси ISO-момент ("YYYY-MM-DDT00:00:00+00:00",
@@ -308,13 +341,13 @@ class Bitrix24API
     /** Нерегулярные пустоты: v3 null -> легаси '' (легаси отдаёт пустую строку). */
     public static array $v3NullToEmpty = [
         'crm.contact' => ['BIRTHDATE'],
+        'crm.lead' => ['BIRTHDATE'],   // null -> ''; текстовые UF покрывает общая ветка UF_ null -> ''
     ];
 
     /** Нерегулярные пустоты: v3 '' -> легаси null (легаси отдаёт null). */
     public static array $v3EmptyToNull = [
         'crm.contact' => ['SOURCE_DESCRIPTION'],
     ];
-
 
     /** Развёртка объекта utm (сущностно-независимо). */
     public static array $v3UtmMap = [
@@ -323,6 +356,22 @@ class Bitrix24API
         'campaign' => 'UTM_CAMPAIGN',
         'content'  => 'UTM_CONTENT',
         'term'     => 'UTM_TERM',
+    ];
+
+    /** Развёртка адреса (этап 4): v3-поле (объект) => [подключ => легаси-поле].
+     *  ADDRESS_COUNTRY_CODE / ADDRESS_LOC_ADDR_ID в v3-объекте нет — контрактные потери. */
+    public static array $v3AddressFlat = [
+        'crm.lead' => [
+            'address' => [
+                'address1'   => 'ADDRESS',
+                'address2'   => 'ADDRESS_2',
+                'city'       => 'ADDRESS_CITY',
+                'postalCode' => 'ADDRESS_POSTAL_CODE',
+                'region'     => 'ADDRESS_REGION',
+                'province'   => 'ADDRESS_PROVINCE',
+                'country'    => 'ADDRESS_COUNTRY',
+            ],
+        ],
     ];
 
     /** Карта легаси -> v3 для select/filter/order (зеркало переименований + объекты). */
@@ -353,6 +402,25 @@ class Bitrix24API
             'UTM_CONTENT'             => 'utm',
             'UTM_TERM'                => 'utm',
             'LAST_COMMUNICATION_TIME' => 'lastCommunication',
+        ],
+        'crm.lead' => [
+            'BIRTHDATE'      => 'birthdayTime',
+            'STATUS_ID'      => 'stageId',
+            'STATUS_SEMANTIC_ID' => 'stageSemanticId',
+            'CREATED_BY'     => 'createdById',
+            'MODIFY_BY_ID'   => 'updatedById',
+            'MOVED_BY_ID'    => 'movedById',
+            'CONTACT_IDS'    => 'contactsId',
+            'PARENT_ID_187'  => 'relatedSmartProcess187Id', // toV3Key дал бы parentId187 — не тот ключ
+            'IS_MANUAL_OPPORTUNITY' => 'isManualOpportunity',
+            'IS_RETURN_CUSTOMER'    => 'isReturnCustomer',
+            'HAS_IMOL'       => 'hasIm',
+            'LAST_COMMUNICATION_TIME' => 'lastCommunication',
+            'UTM_SOURCE'     => 'utm',
+            'UTM_MEDIUM'     => 'utm',
+            'UTM_CAMPAIGN'   => 'utm',
+            'UTM_CONTENT'    => 'utm',
+            'UTM_TERM'       => 'utm',
         ],
     ];
 
@@ -1089,6 +1157,8 @@ class Bitrix24API
         $rename     = self::$v3FieldRename[$entity] ?? [];
         $multipoly  = self::$v3Multipoly[$entity] ?? [];
         $userRef    = self::$v3UserRef[$entity] ?? [];
+        // в шапке метода, рядом с остальными картами:
+        $addrFlat = self::$v3AddressFlat[$entity] ?? [];
 
         $refObject  = self::$v3RefObject[$entity] ?? [];
         $numMoney   = self::$v3NumberToMoney[$entity] ?? [];
@@ -1129,6 +1199,16 @@ class Bitrix24API
                     $out['LAST_COMMUNICATION_TIME'] = $dt ? $dt->format('d.m.Y H:i:s') : $t;
                 } else {
                     $out['LAST_COMMUNICATION_TIME'] = null;
+                }
+                continue;
+            }
+
+            // 4b) развёртка адреса (этап 4): v3-объект -> плоские легаси-поля.
+            // Пустые значения (null/'') -> null, как отдаёт легаси ADDRESS.
+            if (isset($addrFlat[$k]) && is_array($value)) {
+                foreach ($addrFlat[$k] as $sub => $legKey) {
+                    $v = $value[$sub] ?? null;
+                    $out[$legKey] = ($v === null || $v === '') ? null : (string) $v;
                 }
                 continue;
             }
