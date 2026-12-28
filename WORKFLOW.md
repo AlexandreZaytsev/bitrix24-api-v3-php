@@ -74,6 +74,16 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 - **Диагностика конфига без сети**: чистый `toLegacy()` на фиктивном ответе
   (ReflectionClass — путь загруженного файла класса; `php -r` в PowerShell
   искажает кавычки — использовать файл-скрипт, не однострочник).
+- **Правки UTF-8-файлов в PowerShell 5.1 — только через
+  `[IO.File]::ReadAllText/WriteAllText` с явной кодировкой**
+  (`UTF8Encoding($false)` — запись без BOM): `Get-Content`/`Set-Content`
+  молча читают ANSI и портят кириллицу (инцидент 2026-12-28:
+  V3-MIGRATION.md ушёл в кракозябры после замены маркеров через
+  `Get-Content | Set-Content`; восстановлен из внешней копии).
+- **Пакет на время спринта подключён path-репозиторием** — `composer update`
+  забирает правки из локального клона мгновенно, без пушей и лимитов
+  GitHub API; перед выкаткой на прод path-запись убрать и вернуть
+  vcs-GitHub (детали: V3-MIGRATION.md, «Работа с пакетом»).
 - Тестовые скрипты (`test_v3_*.php`) лежат в `<БОЕВОЙ ПРОЕКТ>/wrapperB24`,
   в репозиторий форка не входят.
 
@@ -115,6 +125,8 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 | `2be2bca` | Слот: IS_NEW добавлен в $v3BoolLegacy['crm.deal'] | пустота IS_NEW заработала (N); сообщение продублировано ошибочно |
 | `1f379cb` | Кандидат №2: фильтрация явного select (.list) по перечню field.list, слот $v3SelectDropped; .get — игнор select и полный перечень (легаси-паритет); guard: методам записи select не назначается. Тест test_v3_selectfilter.php: 3 секции OK |
 | `a88086a` → `f5d1b21` | Этап 4: сущность-конфиг crm.lead (rename, bool, money, мультиполя, userRef, развёртка address, exclude), реестр crm.lead.get/list. Сравнение: 0 расхождений, missing 3 контрактных (DATE_CLOSED, ADDRESS_COUNTRY_CODE, ADDRESS_LOC_ADDR_ID), list 50/50 |
+| `f61d492` | V3-MIGRATION.md: факт 49 — строковые UF принимают '' и null в v3 без 400, семантика совпадает с легаси (вопрос 3 решён для строковых UF) | док синхронизирован (v3.2.1) |
+| `b81ce1a` | Факты 50–51 (код + док): запись и очистка привязки контактов — convertFieldsV3() принимает сущность; CONTACT_ID → contactsId [int] на сделке (contactId v3-readonly), contactId int на прочих; строки из цифр → int на скаляре и в элементах массива; пустота CONTACT_ID (''/null) → contactsId: [] (null отвергается 400, как у money) | пробники test_v3_write_id_probe2 / test_v3_clear_contact_probe зелёные; факт 50 подтверждён в бою, вопрос 9 закрыт (факт 51); этап записи через шлюз закрыт; док — v3.2.2 |
 
 ## Откат
 
