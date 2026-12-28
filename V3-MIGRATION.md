@@ -942,3 +942,22 @@ TITLE = null на сделке (не промерено, ожидается 400 
   params.clearFields не работает, маркер 1970-01-01 принят (не очистка).
   Метаданные поля: editable true, required null — ограничение в
   DTO-валидации, не в описании поля. Спринт контракта записи закрыт.
+- 105ef9a  факт 73: справочные поля (чтение) идентичны между легаси
+и шлюзом v3. роба test_v3_ref_fields_probe (out4): lead#4
+SOURCE_ID=WEB, STATUS_ID=CONVERTED; contact#2 SOURCE_ID=8,
+TYPE_ID=UC_RCZX7B; company#5 SOURCE_ID=null,
+COMPANY_TYPE=UC_MR6LD2 (full и select).
+- 105ef9a  факт 74: rename-разрыв COMPANY_TYPE <-> typeId для
+crm.company закрыт парой слотов: запись в $v3WriteFieldRename
+(COMPANY_TYPE -> typeId), чтение в $v3FieldRename
+(typeId -> COMPANY_TYPE). роба записи
+test_v3_company_type_write_probe (out5): шлюз принял
+fields.typeId, легаси подтвердил UC_14NHN7, возврат в UC_MR6LD2 
+PASS. рок сессии: после правки репо нужен composer update в
+wrapperB24  vendor-снапшот отставал на коммит, FAIL выглядел как
+живой разрыв конвертера.
+- 105ef9a  факт 75: легаси-справочник CRM_COMPANY_TYPE (256 эл.)
+шире v3-валидатора typeId (6 значений: UC_14NHN7, UC_URMO5S,
+UC_MR6LD2, UC_K5S4GJ, UC_OQERHX, 1). апись значения вне шестёрки
+-> 400-обёртка DTO-валидации. ткрытый вопрос: фильтрация значений
+в конвертере или на стороне вызывающего кода.

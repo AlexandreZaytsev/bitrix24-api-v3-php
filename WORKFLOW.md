@@ -180,3 +180,23 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
   на useV3 = false.
 
 Состояние портала после всех прогонов: исходное, восстановления зелёные.
+
+## тап Справочные поля компании: COMPANY_TYPE  закрыт (2026-12-28)
+
+оммит: 105ef9a (rename COMPANY_TYPE <-> typeId, pair-контроль).
+акты: 7375.
+
+- тение: typeId -> COMPANY_TYPE. роба test_v3_ref_fields_probe:
+company#5 COMPANY_TYPE = UC_MR6LD2 (full и select)  PASS.
+- апись: COMPANY_TYPE -> typeId. роба
+test_v3_company_type_write_probe: шлюз принял fields.typeId,
+легаси подтвердил UC_14NHN7, возврат в UC_MR6LD2  PASS.
+- онтракт-потеря (факт 75): легаси-справочник CRM_COMPANY_TYPE
+(256 эл.) шире v3-валидатора typeId (6 значений); запись вне
+шестёрки -> 400-обёртка. бход: значения для записи брать из
+допустимого списка v3.
+- рок сессии: после правки репо  composer update в wrapperB24
+(vendor-снапшот отставал; FAIL выглядел как разрыв конвертера,
+а был просто старой копией кода).
+
+Состояние портала после всех прогонов: исходное, восстановления зелёные.
