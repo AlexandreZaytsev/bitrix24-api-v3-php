@@ -141,6 +141,7 @@ class Bitrix24API
       'crm.company.update',
       'crm.company.add',
       'crm.company.delete',
+      'crm.lead.add',
       'crm.lead.get',
       'crm.lead.list',
       'crm.lead.update',
