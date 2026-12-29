@@ -132,6 +132,7 @@ class Bitrix24API
       'crm.deal.update',
       'crm.deal.add',
       'crm.deal.list',
+      'crm.contact.add',
       'crm.contact.get',
       'crm.contact.list',
       'crm.contact.update',
