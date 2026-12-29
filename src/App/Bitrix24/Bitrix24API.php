@@ -130,6 +130,7 @@ class Bitrix24API
     protected static $v3Methods = [
       'crm.deal.get',
       'crm.deal.update',
+      'crm.deal.add',
       'crm.deal.list',
       'crm.contact.get',
       'crm.contact.list',
