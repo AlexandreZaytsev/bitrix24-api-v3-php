@@ -185,9 +185,9 @@ php -d display_errors=1 -d error_reporting=E_ALL test_v3_live.php
 
 | Коммит | Суть | Результат |
 |---|---|---|
-| `<хэш>` | probe: контрольная запись компании через шлюз (test_v3_company_add_via_gateway) | create/delete PASS, rename подтверждён на реальном create; факт 80; портал чист |
+| `9b45455` | probe: контрольная запись компании через шлюз (test_v3_company_add_via_gateway) | create/delete PASS, rename подтверждён на реальном create; факт 80; портал чист |
 
-Коммиты: <хэш> (probe, факт 80).
+Коммиты: 9b45455 (probe, факт 80).
 Факты: 80.
 
 - Пробник: create через шлюз v3 (TITLE + typeId), легаси-сверка
