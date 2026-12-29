@@ -1272,7 +1272,7 @@ class Bitrix24API
      * @param  array  $v3Data   Ответ v3 (сырой result)
      * @return array Ответ в легаси-формате
      */
-    public function toLegacy(string $function, array $v3Data): array
+    public function toLegacy(string $function, array $v3Data): mixed
     {
         // .list: список записей -> плоский массив (как отдаёт легаси)
         if (isset($v3Data['items']) && is_array($v3Data['items'])) {
@@ -1286,6 +1286,11 @@ class Bitrix24API
         // .get: одиночная запись
         if (isset($v3Data['item']) && is_array($v3Data['item'])) {
             return $this->convertRecordV3ToLegacy($function, $v3Data['item']);
+        }
+
+        // .add: легаси возвращает скалярный ID, v3 - объект {id: N}
+        if (str_ends_with($function, '.add') && isset($v3Data['id'])) {
+            return (int) $v3Data['id'];
         }
 
         return $v3Data;
