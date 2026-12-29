@@ -1064,6 +1064,6 @@ total (сырой ответ: result.items + time). lastResponse после
 - c20a9af — docs: материализованы тела фактов 70–78 (заглушка 57fbb53
   в реестр не доезжала, тела существовали только в истории и WORKFLOW),
   факт 79, пометка missing 23 -> 22 в факте 35.
-- <хэш> — факт 80: контрольная запись через шлюз (probe
+- 9b45455 — факт 80: контрольная запись через шлюз (probe
   test_v3_company_add_via_gateway): crm.company.add + crm.company.delete
   через v3 — rename COMPANY_TYPE <-> typeId подтверждён на create.  
